@@ -3,7 +3,7 @@ name = "ledger-lint"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license.workspace = true
 description = "Forbidden ambient API scanner for deterministic simulation boundaries"
 
 [[bin]]

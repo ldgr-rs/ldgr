@@ -29,7 +29,7 @@ Works today, gated in CI.
 - Polyglot guests: wasm32-wasip1 guests reach the full engine, with
   differential parity tests.
 - CLI with machine-readable output, shell completions, scaffolds, coverage
-  export (lcov/sarif/jacoco), and signed campaign certificates.
+  export (lcov/sarif/jacoco), and unsigned campaign certificates.
 - Failure-spec scenarios: declarative fault programs (partitions, crash
   and restart, storage corruption, clock skew) compiled to deterministic
   fault schedules.

@@ -6,15 +6,11 @@ members = [
 	"crates/ledger-journal",
 	"crates/ledger-sim",
 	"crates/ledger-explorer",
-	"crates/ledger-flow",
 	"crates/ledger-lint",
 	"crates/ledger-cli",
 	"crates/wasm-guest",
 	"crates/ledger-faultspec",
-	"crates/ldgr-rt",
-	"crates/ledger-worker",
 	"crates/ledger-adapters",
-	"crates/rt-server",
 	"xtask",
 ]
 default-members = ["crates/ledger-cli"]
@@ -22,9 +18,9 @@ default-members = ["crates/ledger-cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "BSD-3-Clause"
 rust-version = "1.90"
-repository = "https://github.com/ledger/ledger"
+repository = "https://github.com/ldgr-rs/ldgr"
 
 [workspace.dependencies]
 blake3 = "1.8"

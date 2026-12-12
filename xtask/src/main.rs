@@ -1,14 +1,11 @@
 // Workspace dev tool: malformed workspace layout fails via expect/unwrap exit paths.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Workspace automation: `cargo xtask licenses`, `cargo xtask doctor`.
-//! `licenses` enforces the crate license split and the license-boundary
-//! architecture; `doctor` checks the onboarding environment.
 
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Composition roots allowed to import AGPL engine code.
-const COMPOSITION_ROOTS: [&str; 3] = ["ledger-cli", "ledger-worker", "rt-server"];
+const EXPECTED_LICENSE: &str = "BSD-3-Clause";
 
 /// Codec crates pinned to contract layers.
 const CODEC_CRATES: [&str; 1] = ["ledger-adapters"];
@@ -23,14 +20,6 @@ const JOURNAL_INTERNALS: [&str; 4] = [
 
 /// Role dependencies codec crates must not grow.
 const ROLE_DEPENDENCIES: [&str; 1] = ["tokio"];
-
-fn expected_license(crate_name: &str) -> &'static str {
-    match crate_name {
-        "ledger-sim" | "ledger-explorer" | "rt-server" => "AGPL-3.0-or-later",
-        "ledger-format" | "ledger-journal" | "wasm-guest" => "MIT OR Apache-2.0",
-        _ => "Apache-2.0",
-    }
-}
 
 fn workspace_license(root: &Path) -> String {
     let text = std::fs::read_to_string(root.join("Cargo.toml")).expect("read workspace Cargo.toml");
@@ -66,7 +55,6 @@ fn license_from_line(line: &str) -> Option<String> {
     None
 }
 
-/// Package name declared in a manifest's `[package]` section.
 fn package_name(manifest_text: &str) -> Option<String> {
     let mut in_package = false;
     for line in manifest_text.lines() {
@@ -87,16 +75,7 @@ fn package_name(manifest_text: &str) -> Option<String> {
     None
 }
 
-/// Workspace-internal dependency names declared under `[dependencies]`.
-/// A name counts when it matches a known workspace crate, which covers both
-/// explicit `path = ...` forms and `workspace = true` inheritance.
-/// Dev and build dependencies do not propagate to consumers and are skipped.
-/// When `mandatory_only` is true, optional dependencies are excluded.
-fn internal_dependencies(
-    manifest_text: &str,
-    workspace_names: &[String],
-    mandatory_only: bool,
-) -> Vec<String> {
+fn internal_dependencies(manifest_text: &str, workspace_names: &[String]) -> Vec<String> {
     let mut in_deps = false;
     let mut found = Vec::new();
     for line in manifest_text.lines() {
@@ -106,12 +85,9 @@ fn internal_dependencies(
             continue;
         }
         if in_deps
-            && let Some((key, val)) = trimmed.split_once('=')
+            && let Some((key, _)) = trimmed.split_once('=')
             && workspace_names.iter().any(|n| n == key.trim())
         {
-            if mandatory_only && val.contains("optional = true") {
-                continue;
-            }
             found.push(key.trim().to_string());
         }
     }
@@ -120,34 +96,12 @@ fn internal_dependencies(
     found
 }
 
-/// True when any transitive path from `start` reaches an AGPL crate.
-fn reaches_agpl(start: &str, graph: &[(String, Vec<String>)], agpl: &[&str]) -> bool {
-    let mut stack: Vec<&str> = vec![start];
-    let mut seen: Vec<String> = Vec::new();
-    while let Some(current) = stack.pop() {
-        if agpl.contains(&current) && current != start {
-            return true;
-        }
-        if let Some((_, deps)) = graph.iter().find(|(name, _)| name == current) {
-            for dep in deps {
-                if !seen.contains(dep) {
-                    seen.push(dep.clone());
-                    stack.push(dep);
-                }
-            }
-        }
-    }
-    false
-}
-
-/// Source files under a directory tree, recursive.
 fn rust_sources(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(current) = stack.pop() {
-        let entries = match std::fs::read_dir(&current) {
-            Ok(entries) => entries,
-            Err(_) => continue,
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            continue;
         };
         for entry in entries.flatten() {
             let path = entry.path();
@@ -162,90 +116,16 @@ fn rust_sources(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// True when every direct AGPL dependency of a crate is optional and absent
-/// from its default feature set: the AGPL edge exists only when a consumer
-/// opts in.
-fn agpl_edges_opt_in(manifest_text: &str, direct_agpl: &[&str]) -> bool {
-    if direct_agpl.is_empty() {
-        return false;
-    }
-    let mut in_deps = false;
-    let mut in_features = false;
-    let mut all_optional = true;
-    for line in manifest_text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            in_deps = trimmed == "[dependencies]";
-            in_features = trimmed == "[features]";
-            continue;
-        }
-        if in_deps
-            && let Some((key, value)) = trimmed.split_once('=')
-            && direct_agpl.contains(&key.trim())
-            && !value.contains("optional")
-        {
-            all_optional = false;
-        }
-        if in_features
-            && let Some((key, value)) = trimmed.split_once('=')
-            && key.trim() == "default"
-            && direct_agpl.iter().any(|d| value.contains(d))
-        {
-            all_optional = false;
-        }
-    }
-    all_optional
-}
-
 fn cmd_licenses(root: &Path) {
     let crates_dir = root.join("crates");
-    let workspace_license = workspace_license(root);
+    let ws_license = workspace_license(root);
     let mut failures = 0usize;
 
-    for entry in std::fs::read_dir(&crates_dir).expect("crates/ must exist") {
-        let dir = entry.expect("read_dir entry").path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let name = dir
-            .file_name()
-            .expect("crate dir name")
-            .to_string_lossy()
-            .to_string();
-        let manifest = dir.join("Cargo.toml");
-        if !manifest.exists() {
-            continue;
-        }
-        let text = std::fs::read_to_string(&manifest).expect("read Cargo.toml");
-        let license_line = text
-            .lines()
-            .find(|line| {
-                let t = line.trim_start();
-                t.starts_with("license") || t.starts_with("license.workspace")
-            })
-            .and_then(license_from_line)
-            .unwrap_or_default();
-        let actual = if license_line == "workspace" {
-            workspace_license.clone()
-        } else {
-            license_line
-        };
-        let expected = expected_license(&name);
-        if actual != expected {
-            eprintln!("license mismatch: {name}: expected {expected}, got {actual:?}");
-            failures += 1;
-        } else {
-            println!("ok: {name} ({actual})");
-        }
+    if ws_license != EXPECTED_LICENSE {
+        eprintln!("workspace license mismatch: expected {EXPECTED_LICENSE}, got {ws_license:?}");
+        failures += 1;
     }
 
-    if failures > 0 {
-        eprintln!("{failures} license violation(s)");
-        std::process::exit(1);
-    }
-    println!("licenses: all crates match the AGPL/Apache/MIT split");
-
-    // --- license-boundary architecture graph ---
     let mut manifests: Vec<(String, PathBuf, String)> = Vec::new();
     let mut collect = |dir: &Path| {
         if let Ok(entries) = std::fs::read_dir(dir) {
@@ -265,80 +145,42 @@ fn cmd_licenses(root: &Path) {
         }
     };
     collect(&crates_dir);
-    collect(&root.join("xtask"));
+    let xtask_manifest = root.join("xtask").join("Cargo.toml");
+    if xtask_manifest.exists() {
+        let text = std::fs::read_to_string(&xtask_manifest).unwrap_or_default();
+        let name = package_name(&text).unwrap_or_else(|| "xtask".to_string());
+        manifests.push((name, root.join("xtask"), text));
+    }
+
+    for (name, _, text) in &manifests {
+        let license_line = text
+            .lines()
+            .find(|line| {
+                let t = line.trim_start();
+                t.starts_with("license") || t.starts_with("license.workspace")
+            })
+            .and_then(license_from_line)
+            .unwrap_or_default();
+        let actual = if license_line == "workspace" {
+            ws_license.clone()
+        } else {
+            license_line
+        };
+        if actual != EXPECTED_LICENSE {
+            eprintln!("license mismatch: {name}: expected {EXPECTED_LICENSE}, got {actual:?}");
+            failures += 1;
+        } else {
+            println!("ok: {name} ({actual})");
+        }
+    }
 
     let names: Vec<String> = manifests.iter().map(|(n, _, _)| n.clone()).collect();
-    let graph: Vec<(String, Vec<String>)> = manifests
-        .iter()
-        .map(|(name, _, text)| (name.clone(), internal_dependencies(text, &names, false)))
-        .collect();
-    let mandatory_graph: Vec<(String, Vec<String>)> = manifests
-        .iter()
-        .map(|(name, _, text)| (name.clone(), internal_dependencies(text, &names, true)))
-        .collect();
-    let agpl: Vec<&str> = manifests
-        .iter()
-        .filter(|(name, _, _)| expected_license(name) == "AGPL-3.0-or-later")
-        .map(|(name, _, _)| name.as_str())
-        .collect();
-
-    for (name, deps) in &graph {
-        println!("deps: {name} -> {}", deps.join(", "));
-    }
-
-    for (name, _, _) in &manifests {
-        if expected_license(name) == "AGPL-3.0-or-later" {
-            continue;
-        }
-        if COMPOSITION_ROOTS.contains(&name.as_str()) {
-            println!("ok: {name} may import AGPL engine code (declared composition root)");
-            continue;
-        }
-        let mandatory_reaches = reaches_agpl(name, &mandatory_graph, &agpl);
-        let direct_agpl: Vec<&str> = graph
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, deps)| {
-                deps.iter()
-                    .filter(|d| agpl.contains(&d.as_str()))
-                    .map(|d| d.as_str())
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        if mandatory_reaches {
-            eprintln!(
-                "license boundary violation: {name} must not reach AGPL crates {agpl:?}; \
-                 only composition roots {COMPOSITION_ROOTS:?} may import the engine, \
-                 and library edges must be optional"
-            );
-            failures += 1;
-        } else if !direct_agpl.is_empty() {
-            let text = manifests
-                .iter()
-                .find(|(n, _, _)| n == name)
-                .map(|(_, _, t)| t.as_str())
-                .unwrap_or("");
-            if agpl_edges_opt_in(text, &direct_agpl) {
-                println!("ok: {name} reaches AGPL only behind optional, non-default features");
-            } else {
-                eprintln!(
-                    "license boundary violation: {name} directly depends on AGPL crates {direct_agpl:?} without optional configuration"
-                );
-                failures += 1;
-            }
-        } else {
-            println!("ok: {name} stays clear of AGPL transitive deps");
-        }
-    }
-
-    // --- codec-crate boundaries ---
     for codec in CODEC_CRATES {
         let Some((_, dir, text)) = manifests.iter().find(|(n, _, _)| n == codec) else {
             continue;
         };
         let allowed_engines = ["ledger-format", "ledger-journal"];
-        let adapter_deps = internal_dependencies(text, &names, false);
+        let adapter_deps = internal_dependencies(text, &names);
         let engine_deps: Vec<&String> = adapter_deps
             .iter()
             .filter(|d| d.starts_with("ledger-") || d.starts_with("ldgr-"))
@@ -380,7 +222,7 @@ fn cmd_licenses(root: &Path) {
             {
                 eprintln!(
                     "codec boundary violation: {codec} declares role dependency {role_dep}; \
-                     runtime/queue behavior belongs to worker and control-plane repos"
+                     codecs must not pull in async runtimes"
                 );
                 failures += 1;
                 codec_failures += 1;
@@ -395,6 +237,7 @@ fn cmd_licenses(root: &Path) {
         eprintln!("{failures} total violation(s)");
         std::process::exit(1);
     }
+    println!("licenses: all crates use {EXPECTED_LICENSE}");
 }
 
 fn check(name: &str, ok: bool, failures: &mut usize) {
@@ -521,24 +364,20 @@ mod tests {
         let manifest = "\
 [dependencies]\n\nledger-journal = { path = ../ledger-journal }\nserde_json = 1\ntokio.workspace = true\n\n[dev-dependencies]\nledger-explorer = { path = ../ledger-explorer }\n";
         let ws = vec!["ledger-journal".to_string(), "ledger-explorer".to_string()];
-        let deps = internal_dependencies(manifest, &ws, false);
+        let deps = internal_dependencies(manifest, &ws);
         assert_eq!(deps, vec!["ledger-journal".to_string()]);
     }
 
     #[test]
-    fn agpl_reachability_detects_transitive_chain() {
-        let graph = vec![
-            ("app".to_string(), vec!["mid".to_string()]),
-            ("mid".to_string(), vec!["ledger-sim".to_string()]),
-            ("ledger-sim".to_string(), vec![]),
-        ];
-        assert!(reaches_agpl("app", &graph, &["ledger-sim"]));
-        assert!(!reaches_agpl("ledger-sim", &graph, &["ledger-sim"]));
-        let clean = vec![
-            ("app".to_string(), vec!["util".to_string()]),
-            ("util".to_string(), vec![]),
-        ];
-        assert!(!reaches_agpl("app", &clean, &["ledger-sim"]));
+    fn license_from_line_parses_workspace_and_explicit() {
+        assert_eq!(
+            license_from_line("license.workspace = true"),
+            Some("workspace".to_string())
+        );
+        assert_eq!(
+            license_from_line("license = \"BSD-3-Clause\""),
+            Some("BSD-3-Clause".to_string())
+        );
     }
 
     #[test]

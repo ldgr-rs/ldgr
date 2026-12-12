@@ -151,8 +151,8 @@ fn main() -> ExitCode {
             max_steps,
         } => run_diff(&cli, *seed_a, *seed_b, *max_steps),
         Command::Doctor => run_doctor(&cli),
-        Command::Init { dir, force, sut } => run_init(&cli, dir.as_deref(), *force, *sut),
-        Command::Format { file, .. } => run_format_check(&cli, file),
+        Command::Init { dir, force } => run_init(&cli, dir.as_deref(), *force),
+        Command::Format { file, check } => run_format_check(&cli, file, *check),
         Command::Ldfi {
             seed,
             max_steps,
@@ -180,8 +180,6 @@ fn main() -> ExitCode {
             dir,
             force,
         } => run_scaffold(&cli, dir, template, *force),
-        #[cfg(unix)]
-        Command::RtServer { socket } => run_rt_server(socket),
     };
     match result {
         Ok(code) => code,
@@ -588,35 +586,11 @@ fn run_init(
     cli: &Cli,
     dir: Option<&str>,
     force: bool,
-    sut: bool,
 ) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let base: PathBuf = match dir {
         Some(path) => PathBuf::from(path),
         None => std::env::current_dir()?,
     };
-    if sut {
-        scaffold::write_sut_scaffold(&base, force)?;
-        let files = [
-            base.join("Cargo.toml"),
-            base.join("src").join("main.rs"),
-            base.join("tests").join("surface.rs"),
-            base.join("README.md"),
-        ];
-        if cli.json || cli.ndjson {
-            let value = serde_json::json!({
-                "status": "initialized",
-                "dir": base.display().to_string(),
-                "files": files.iter().map(|path| path.display().to_string()).collect::<Vec<_>>()
-            });
-            println!("{}", value);
-        } else {
-            println!("Initialized ledger SUT project in {}", base.display());
-            for path in &files {
-                println!("  created: {}", path.display());
-            }
-        }
-        return Ok(ExitCode::SUCCESS);
-    }
     let report = scaffold::scaffold(&base, force)?;
     if cli.json || cli.ndjson {
         let value = serde_json::json!({
@@ -661,7 +635,13 @@ fn run_scaffold(
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_format_check(cli: &Cli, file: &Path) -> Result<ExitCode, Box<dyn std::error::Error>> {
+fn run_format_check(
+    cli: &Cli,
+    file: &Path,
+    check: bool,
+) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    // Canonical check always runs for `ledger format`; keep `--check` accepted for CLI compat.
+    let _ = check;
     match check_file(file) {
         Err(error) => {
             eprintln!("ledger: {error}");
@@ -896,11 +876,6 @@ fn run_coverage(input: &Path, format: &str) -> Result<ExitCode, Box<dyn std::err
             Ok(ExitCode::FAILURE)
         }
     }
-}
-
-#[cfg(unix)]
-fn run_rt_server(socket: &Path) -> Result<ExitCode, Box<dyn std::error::Error>> {
-    ledger_cli::rt_server::run(socket)
 }
 
 fn run_completions(shell: Shell) -> Result<ExitCode, Box<dyn std::error::Error>> {

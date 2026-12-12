@@ -127,19 +127,18 @@ ledger doctor
 Initialize a new `.ldgr` project template.
 
 ```bash
-ledger init [DIR] [--force] [--sut]
+ledger init [DIR] [--force]
 ```
 
 | Argument/Flag | Description |
 | --------------- | ------------- |
 | `DIR` | Target directory. Default is the current directory. |
 | `--force` | Overwrite existing files. |
-| `--sut` | Scaffold an ldgr-rt based SUT crate. |
 
 Example:
 
 ```bash
-ledger init my-project --sut
+ledger init my-project
 ```
 
 ## `ledger format`
@@ -298,10 +297,6 @@ Example:
 ```bash
 ledger scaffold --template kv ./my-kv --force
 ```
-
-## `ledger rt-server` (hidden)
-
-An internal IPC server for the SUT facade. Hidden from help output; not for direct use.
 
 ## Common patterns
 

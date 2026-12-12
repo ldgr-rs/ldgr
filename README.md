@@ -13,7 +13,7 @@
     <a href="https://github.com/ldgr-rs/ldgr/actions/workflows/corpus-gate.yml"><img src="https://github.com/ldgr-rs/ldgr/actions/workflows/corpus-gate.yml/badge.svg" alt="corpus gate"></a>
     <a href="https://github.com/ldgr-rs/ldgr/actions/workflows/wasm-polyglot.yml"><img src="https://github.com/ldgr-rs/ldgr/actions/workflows/wasm-polyglot.yml/badge.svg" alt="Wasm polyglot"></a>
     <a href="https://github.com/ldgr-rs/ldgr/actions/workflows/format-conformance.yml"><img src="https://github.com/ldgr-rs/ldgr/actions/workflows/format-conformance.yml/badge.svg" alt="format conformance"></a>
-    <a href="#license"><img src="https://img.shields.io/badge/license-Apache--2.0%20%2F%20AGPL--3.0-blue" alt="Apache 2.0 and AGPL 3.0 licenses"></a>
+    <a href="#license"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="BSD-3-Clause license"></a>
   </p>
 </div>
 
@@ -66,12 +66,12 @@ version, root seed, scheduling policy, journal root, entry count, actor heads,
 and extension fields. The manifest identifies a run; it does not contain the
 complete journal history inline.
 
-The repository contains 16 deterministic corpus manifests. Each is 190 to 260
-bytes:
+The repository contains 24 deterministic corpus manifests (12 v1 and 12 v2).
+Each is 164 to 275 bytes:
 
 ```sh
 $ wc -c corpora/bug-corpus-v1/mini-kv-stale-read.ldgr
-225 corpora/bug-corpus-v1/mini-kv-stale-read.ldgr
+238 corpora/bug-corpus-v1/mini-kv-stale-read.ldgr
 ```
 
 Check that a manifest uses canonical RFC 8949 deterministic CBOR:
@@ -125,9 +125,9 @@ See [Getting started](docs/getting-started.md) for setup and the
   `wasm32-wasip1` workloads by output bytes and journal root.
 - **A determinism tripwire.** `ledger-lint` makes forbidden ambient APIs a CI
   failure on simulation paths.
-- **A deterministic corpus.** Twelve reproduced fixtures and four synthetic
-  cloud scenarios cover consensus, crash-consistency, and infrastructure fault
-  classes.
+- **A deterministic corpus.** Twelve v1 reproduction fixtures and twelve v2
+  fault-triggered cloud scenarios (24 manifests total) cover consensus,
+  crash-consistency, and infrastructure fault classes.
 
 ## Evidence
 
@@ -137,7 +137,7 @@ The repository keeps claims next to executable checks:
 | --- | --- |
 | Determinism | The [self-check](crates/ledger-sim/tests/self_check.rs) runs one workload 10,000 times with the same build and seed, then compares journal roots. The [corpus gate](.github/workflows/corpus-gate.yml) runs it in release mode. |
 | Million-entry minimization | The [minimization gate](crates/ledger-explorer/tests/minimize_gate.rs) requires at least 1 million entries, preserves the violation, and requires at least 90 percent reduction for that fixture. |
-| Corpus reproduction | The [v2 corpus gate](crates/ledger-explorer/tests/corpus_v2_gate.rs) exercises 16 pinned scenarios and requires LDFI reproduction across all three scenario classes. |
+| Corpus reproduction | The [v1 corpus gate](crates/ledger-explorer/tests/corpus_v1_gate.rs) and [v2 corpus gate](crates/ledger-explorer/tests/corpus_v2_gate.rs) exercise 12 v1 and 12 v2 pinned scenarios (24 manifests) and verify bit-exact and LDFI reproduction. |
 | LDFI efficiency | The [efficiency gate](crates/ledger-explorer/tests/ldfi_efficiency.rs) reports every leg. Its 5x floor applies to sparse legs and the combined fixture set, not the corpus-only aggregate. |
 | Native/Wasm parity | The [differential suite](crates/ledger-sim/tests/wasm_differential.rs) compares output and journal roots for covered workloads. |
 | Canonical format | The [format workflow](.github/workflows/format-conformance.yml) runs Rust validation and an in-repo Go encoder over the same golden fixtures. |
@@ -164,7 +164,7 @@ needs local, inspectable causal evidence.
 ## How it fits together
 
 ```text
-SUT or Wasm guest
+Rust workload or Wasm guest
         |
         v
 controlled effects boundary
@@ -176,10 +176,9 @@ ledger-sim -> ledger-journal -> ledger-explorer
                       replay, LDFI, minimization
 ```
 
-`ledger-cli` is the local composition root. `ldgr-rt` is the Apache-2.0 porting
-facade. `ledger-worker` runs campaigns over UDS or gRPC. `ledger-adapters`
-converts OpenTelemetry spans into lineage-only journals; OTel ingest does not
-carry deterministic replay or certificate claims.
+`ledger-cli` is the local composition root. `ledger-adapters` converts
+OpenTelemetry spans into lineage-only journals; OTel ingest does not carry
+deterministic replay or certificate claims.
 
 See [Architecture](docs/architecture.md) for crate boundaries and the full
 determinism contract.
@@ -227,7 +226,7 @@ cargo build --target wasm32-wasip1 -p wasm-guest
 ## Status
 
 The journal, native simulator, `wasm32-wasip1` backend, LDFI, minimization,
-corpus gates, OTel ingest, worker transports, and CLI paths above exist today.
+corpus gates, OTel ingest, and CLI paths above exist today.
 The evidence currently comes from repository fixtures and synthetic workloads.
 The repository does not yet document a finding in an external production
 system.
@@ -238,25 +237,15 @@ checks, treat this file as wrong and open an issue.
 
 ## License
 
-| Layer | Crates | License |
-| --- | --- | --- |
-| Contracts and codecs | `ledger-format`, `ledger-journal`, `wasm-guest` | MIT OR Apache-2.0 |
-| Engine | `ledger-sim`, `ledger-explorer`, `rt-server` | AGPL-3.0-or-later; commercial license available |
-| Tooling | CLI, worker, adapters, rt, lint, flow, faultspec, xtask | Apache-2.0 |
-
-Embed the contracts freely. Use the engine under the AGPL, including for
-commercial work. If AGPL section 13 does not fit your deployment, ask about the
-commercial license. See [CONTRIBUTING.md](CONTRIBUTING.md) and the license files.
-`xtask licenses` enforces the split in CI.
+All workspace crates are licensed under **BSD-3-Clause** (`Copyright (c) 2026 ldgr contributors`). See [LICENSE](LICENSE) and [NOTICE](NOTICE). `cargo run -p xtask -- licenses` verifies in CI that every crate declares `BSD-3-Clause`.
 
 ## Trademark
 
 The name ldgr and the project branding are trademarks of the ldgr maintainers.
-See [NOTICE](NOTICE). Forks are welcome under the licenses above; please rename
-yours.
+See [NOTICE](NOTICE). Forks are welcome under the BSD-3-Clause license; please
+rename yours.
 
 ## Contributing
 
 Issues and pull requests are welcome. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md). Engine contributions carry a DCO sign-off
-plus the inbound grant that keeps dual licensing possible.
+[CONTRIBUTING.md](CONTRIBUTING.md).

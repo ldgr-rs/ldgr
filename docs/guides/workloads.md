@@ -24,6 +24,7 @@ Each scaffold emits a crate with a ready workload and tests. Use it as a startin
 At the lowest level a task is a program: a vector of instructions.
 
 ```rust
+use ledger_format::EntryHash;
 use ledger_sim::{Instruction, Policy, RunConfig, Simulation};
 
 let programs = vec![
@@ -39,7 +40,7 @@ let programs = vec![
 ];
 
 let config = RunConfig::builder()
-    .seed([7; 32])
+    .seed(EntryHash([7; 32]))
     .max_steps(256)
     .policy(Policy::Random)
     .build();
@@ -99,7 +100,7 @@ Workload code must go through effects. It must not call host facilities directly
 | `std::net` | `Send` / `Receive` / `SimNet` |
 | `std::env::var` | pass inputs via effects or seeds |
 
-Host-side code (CLI, worker, adapters, the `ldgr-rt` facade) may use host facilities at an explicit boundary. Simulation code may not.
+Host-side code (CLI and adapters) may use host facilities at an explicit boundary. Simulation code may not.
 
 If you need a host API inside a simulation for a justified reason, add a focused `// ledger-lint:allow:<pattern>` comment and keep the justification next to it. Do not add a marker to hide a leak.
 

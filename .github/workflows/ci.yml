@@ -31,14 +31,6 @@ jobs:
           toolchain: 1.97.1
           components: rustfmt, clippy
           targets: wasm32-wasip1
-      - name: Install protoc
-        # tonic_prost_build needs protoc to regenerate the checked-in
-        # src/gen/ledger.control.v2.rs under --all-features (ledger-worker
-        # grpc), so clippy, check, and the test suite all need it. Mirrors
-        # control-plane-ci.yml.
-        uses: arduino/setup-protoc@v3
-        with:
-          repo-token: ${{ github.token }}
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
       - run: cargo fmt --all -- --check
@@ -57,7 +49,7 @@ jobs:
         # solver scaling/crossover (gated on solver-cadical).
         run: cargo check --workspace --benches --all-features
       - run: cargo run -p ledger-lint -- crates/
-      - name: Enforce the AGPL/Apache/MIT crate licensing split
+      - name: Verify BSD-3-Clause workspace licensing
         run: cargo run -p xtask -- licenses
       - name: Planted-leak corpus must be fully flagged
         run: |
@@ -106,12 +98,6 @@ jobs:
         with:
           toolchain: 1.97.1
           targets: wasm32-wasip1
-      - name: Install protoc
-        # The worker powerset below compiles grpc, whose build script
-        # regenerates src/gen/ledger.control.v2.rs via tonic_prost_build.
-        uses: arduino/setup-protoc@v3
-        with:
-          repo-token: ${{ github.token }}
       - name: Install cargo-hack (pinned)
         uses: taiki-e/install-action@v2
         with:
@@ -131,18 +117,6 @@ jobs:
         # both miss: features that must hold when enabled together.
         run: |
           cargo hack check -p ledger-sim --feature-powerset --include-features backend-wasm,sim-fs-journaling
-          cargo hack check -p ldgr-rt --feature-powerset --include-features sim,sim-link
-          cargo hack check -p ledger-worker --feature-powerset --include-features grpc
-      - name: ldgr-rt surface probe (all cfgs)
-        run: |
-          cargo check -p ldgr-rt
-          cargo check -p ldgr-rt --features sim
-          cargo check -p ldgr-rt --features sim-link
-          cargo check -p ldgr-rt --features sim,sim-link
-          cargo check -p ldgr-rt --all-targets
-          cargo check -p ldgr-rt --all-targets --features sim
-          cargo check -p ldgr-rt --all-targets --features sim-link
-          cargo check -p ldgr-rt --all-targets --features sim,sim-link
 
   supply-chain:
     name: Supply-chain audit

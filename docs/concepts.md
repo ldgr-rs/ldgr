@@ -31,7 +31,7 @@ So ldgr draws a boundary:
 * Use the simulated filesystem (SimFs), not real disk I/O.
 * Use the cooperative scheduler, not OS threads.
 
-Outside the boundary, normal host code is fine. The CLI, worker, and adapters run on the host. Inside the boundary, the engine enforces the rule and `ledger-lint` makes forbidden ambient APIs a CI failure.
+Outside the boundary, normal host code is fine. The CLI and adapters run on the host. Inside the boundary, the engine enforces the rule and `ledger-lint` makes forbidden ambient APIs a CI failure.
 
 ## Schedules and policies
 

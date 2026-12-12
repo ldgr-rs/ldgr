@@ -79,123 +79,42 @@ fn init_scaffolds_files() {
 }
 
 #[test]
-fn init_sut_scaffolds_files() {
-    let dir = temp_dir("sut-lib");
-    ledger_cli::scaffold::write_sut_scaffold(&dir, false).unwrap();
-    assert!(dir.join("Cargo.toml").is_file());
-    assert!(dir.join("src").join("main.rs").is_file());
-    assert!(dir.join("tests").join("surface.rs").is_file());
-    assert!(dir.join("README.md").is_file());
-
-    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
-    assert!(
-        cargo.contains("ldgr-rt"),
-        "Cargo.toml must contain ldgr-rt marker"
-    );
-    assert!(
-        cargo.contains("ldgr-rt/sim"),
-        "Cargo.toml must mirror sim feature"
-    );
-
-    let surface = std::fs::read_to_string(dir.join("tests").join("surface.rs")).unwrap();
-    assert!(
-        surface.contains("probe()"),
-        "surface.rs must contain probe() marker"
-    );
-
-    let readme = std::fs::read_to_string(dir.join("README.md")).unwrap();
-    assert!(
-        readme.contains("--features sim"),
-        "README.md must contain --features sim"
-    );
-    assert!(
-        readme.contains("LEDGER_SENTINEL_BELT"),
-        "README.md must mention LEDGER_SENTINEL_BELT"
-    );
-
-    let main_rs = std::fs::read_to_string(dir.join("src").join("main.rs")).unwrap();
-    assert!(main_rs.contains("Handle"), "main.rs must use Handle");
-    assert!(main_rs.contains("clock"), "main.rs must read clock");
-    assert!(main_rs.contains("rng"), "main.rs must draw rng");
-    assert!(main_rs.contains("net_send"), "main.rs must use net_send");
-    assert!(main_rs.contains("spawn"), "main.rs must spawn child");
-
-    // Refuses without force on second call.
-    let error = ledger_cli::scaffold::write_sut_scaffold(&dir, false).unwrap_err();
-    assert!(
-        matches!(
-            error,
-            ledger_cli::scaffold::ScaffoldError::RefuseOverwrite(_)
-        ),
-        "second sut init without force must refuse"
-    );
-
-    // Force overwrites.
-    std::fs::write(dir.join("Cargo.toml"), b"sentinel").unwrap();
-    ledger_cli::scaffold::write_sut_scaffold(&dir, true).unwrap();
-    let bytes = std::fs::read(dir.join("Cargo.toml")).unwrap();
-    assert_ne!(bytes.as_slice(), b"sentinel");
-
-    // Generic init unchanged still works in separate dir.
-    let generic = temp_dir("sut-generic-check");
-    let report = ledger_cli::scaffold::scaffold(&generic, false).unwrap();
-    assert!(generic.join("repro.ldgr").is_file());
-    assert_eq!(report.created.len(), 4);
-}
-
-#[test]
-fn init_sut_via_cli() {
-    let dir = temp_dir("sut-cli");
+fn init_via_cli() {
+    let dir = temp_dir("init-cli");
     let out = Command::new(ledger_bin())
-        .args(["init", "--sut", dir.to_str().unwrap()])
+        .args(["init", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
         out.status.success(),
-        "cli sut init failed: {}",
+        "cli init failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(dir.join("Cargo.toml").is_file());
-    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
-    assert!(cargo.contains("ldgr-rt"));
-    let readme = std::fs::read_to_string(dir.join("README.md")).unwrap();
-    assert!(readme.contains("--features sim"));
-    let surface = std::fs::read_to_string(dir.join("tests").join("surface.rs")).unwrap();
-    assert!(surface.contains("probe()"));
+    assert!(dir.join("repro.ldgr").is_file());
+    assert!(dir.join("src").join("main.rs").is_file());
+    assert!(dir.join("README.md").is_file());
+    assert!(dir.join("AGENTS.md").is_file());
 
-    // Second without force must fail.
+    // Second without force must fail because repro.ldgr exists.
     let out2 = Command::new(ledger_bin())
-        .args(["init", "--sut", dir.to_str().unwrap()])
+        .args(["init", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
         !out2.status.success(),
-        "second sut init without force must fail"
+        "second init without force must fail"
     );
 
     // With force succeeds.
     let out3 = Command::new(ledger_bin())
-        .args(["init", "--sut", "--force", dir.to_str().unwrap()])
+        .args(["init", "--force", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(
         out3.status.success(),
-        "sut init --force must succeed: {}",
+        "init --force must succeed: {}",
         String::from_utf8_lossy(&out3.stderr)
     );
-
-    // Generic unchanged via CLI.
-    let generic = temp_dir("sut-cli-generic");
-    let out4 = Command::new(ledger_bin())
-        .args(["init", generic.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert!(
-        out4.status.success(),
-        "generic init via cli must still work: {}",
-        String::from_utf8_lossy(&out4.stderr)
-    );
-    assert!(generic.join("repro.ldgr").is_file());
 }
 
 #[test]
@@ -506,6 +425,10 @@ fn scaffold_consensus_creates_mini_raft_files() {
         cargo.contains("ledger-explorer"),
         "Cargo.toml must contain ledger-explorer"
     );
+    assert!(
+        !cargo.contains("ldgr-rt"),
+        "Cargo.toml must not contain ldgr-rt"
+    );
     let main_rs = std::fs::read_to_string(dir.join("src").join("main.rs")).unwrap();
     assert!(
         main_rs.contains("mini_raft"),
@@ -515,8 +438,8 @@ fn scaffold_consensus_creates_mini_raft_files() {
     assert!(dir.join("README.md").is_file());
     let readme = std::fs::read_to_string(dir.join("README.md")).unwrap();
     assert!(
-        readme.contains("AGPL"),
-        "scaffold README must warn about AGPL linkage"
+        readme.contains("ledger-sim") && !readme.contains("AGPL") && !readme.contains("ldgr-rt"),
+        "scaffold README must document ledger-sim without AGPL or ldgr-rt notices"
     );
     let err =
         ledger_cli::scaffold_consensus::scaffold_consensus(&dir, "consensus", false).unwrap_err();
