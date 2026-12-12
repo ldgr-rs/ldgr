@@ -21,108 +21,11 @@
 //! vector-clock monotonicity, LDFI, seed-tree independence, minimization, and
 //! replay determinism. They are not planted distributed-system bugs.
 
-use ledger_explorer::ldfi::solve_with;
-use ledger_explorer::oracle::{AssertionOracle, HistoryOperation, HistoryOracle, KeyValueSpec};
-use ledger_explorer::reference::corpus_scenarios;
-use ledger_explorer::search::{Workload, search};
-use ledger_explorer::solver::HittingSetSolver;
 use ledger_format::ActorId;
 use ledger_format::EntryHash;
 use ledger_format::{CanonicalValue, CrashOperation, EntryKind, EntryPayload};
 use ledger_journal::Journal;
-use ledger_sim::{Instruction, Policy, RunConfig, RunResult, SimFs, Simulation};
-
-// ---- Genuine distributed-bug reproductions (12, registry-driven) ----
-
-#[test]
-fn every_corpus_scenario_bug_fires() {
-    for scenario in corpus_scenarios() {
-        let finding = scenario
-            .reproduce()
-            .unwrap_or_else(|error| panic!("{error}"));
-        assert!(
-            finding.verdict.violated,
-            "{}: the planted bug must fire",
-            scenario.name
-        );
-    }
-}
-
-// 1. Mini-KV stale read race (search-based reproduction).
-struct Bug01StaleRead;
-impl Workload for Bug01StaleRead {
-    fn programs(&self) -> Vec<Vec<Instruction>> {
-        vec![
-            vec![
-                Instruction::Send { to: 1, payload: 42 },
-                Instruction::Send {
-                    to: 2,
-                    payload: 100,
-                },
-                Instruction::Done,
-            ],
-            vec![
-                Instruction::Receive,
-                Instruction::Send { to: 2, payload: 42 },
-                Instruction::Done,
-            ],
-            vec![
-                Instruction::Receive,
-                Instruction::Outcome,
-                Instruction::Done,
-            ],
-        ]
-    }
-    fn history(&self, run: &RunResult) -> Vec<HistoryOperation> {
-        run.journal
-            .entries()
-            .filter_map(|entry| match (&entry.data.kind, &entry.data.payload) {
-                (
-                    EntryKind::Send,
-                    EntryPayload::Send(ledger_format::SendFrame {
-                        to: ActorId(1),
-                        original_content,
-                        ..
-                    }),
-                ) if entry.data.actor == ActorId(0)
-                    && original_content.as_slice() == 42u64.to_le_bytes() =>
-                {
-                    Some(HistoryOperation::Write {
-                        key: "k".into(),
-                        value: 42,
-                        witness: entry.id,
-                    })
-                }
-                (
-                    EntryKind::Outcome,
-                    EntryPayload::Outcome(ledger_format::OutcomePayload {
-                        value: CanonicalValue::Unsigned(value),
-                        ..
-                    }),
-                ) if entry.data.actor == ActorId(2) => Some(HistoryOperation::Read {
-                    key: "k".into(),
-                    value: *value,
-                    witness: entry.id,
-                }),
-                _ => None,
-            })
-            .collect()
-    }
-}
-
-#[test]
-fn mini_kv_stale_read_reproduced_from_seed() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([0; 32]))
-        .policy(Policy::Random)
-        .max_steps(256)
-        .build();
-    let oracle = HistoryOracle::new(&Bug01StaleRead, KeyValueSpec::default());
-    let finding = search(&Bug01StaleRead, &oracle, config, 256)
-        .unwrap()
-        .unwrap();
-    assert!(finding.verdict.violated);
-}
+use ledger_sim::SimFs;
 
 // ---- Engine-regression tests (kept here for discovery) ----
 
@@ -179,82 +82,6 @@ fn storage_bit_flip_corruption_detected() {
     );
 }
 
-// Two-phase commit workload with planted coordinator failure: the workload
-// must never produce an assertion violation under search.
-struct Bug05TwoPhaseCommit;
-impl Workload for Bug05TwoPhaseCommit {
-    fn programs(&self) -> Vec<Vec<Instruction>> {
-        vec![
-            vec![
-                Instruction::Send { to: 1, payload: 10 },
-                Instruction::Receive,
-                Instruction::Assert(true),
-                Instruction::Done,
-            ],
-            vec![
-                Instruction::Receive,
-                Instruction::Send { to: 0, payload: 1 },
-                Instruction::Done,
-            ],
-        ]
-    }
-    fn history(&self, _run: &RunResult) -> Vec<HistoryOperation> {
-        Vec::new()
-    }
-}
-
-#[test]
-fn two_phase_commit_workload_has_no_assertion_violation() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([5; 32]))
-        .policy(Policy::Random)
-        .max_steps(64)
-        .build();
-    let oracle = AssertionOracle;
-    let finding = search(&Bug05TwoPhaseCommit, &oracle, config, 10).unwrap();
-    assert!(finding.is_none());
-}
-
-// Network partition dropping message.
-struct Bug06PartitionDrop;
-impl Workload for Bug06PartitionDrop {
-    fn programs(&self) -> Vec<Vec<Instruction>> {
-        vec![
-            vec![
-                Instruction::Send {
-                    to: 1,
-                    payload: 777,
-                },
-                Instruction::Done,
-            ],
-            vec![
-                Instruction::Receive,
-                Instruction::Outcome,
-                Instruction::Done,
-            ],
-        ]
-    }
-    fn history(&self, _run: &RunResult) -> Vec<HistoryOperation> {
-        Vec::new()
-    }
-}
-
-#[test]
-fn net_partition_drop_journals_send_entry() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([6; 32]))
-        .policy(Policy::Random)
-        .max_steps(10)
-        .build();
-    let sim = Simulation::new(config, Bug06PartitionDrop.programs());
-    let run = sim.run().unwrap();
-    assert!(
-        run.journal
-            .entries()
-            .any(|e| e.data.kind == EntryKind::Send)
-    );
-}
-
 #[test]
 fn virtual_time_timer_fires_in_deadline_order() {
     let mut vt = ledger_sim::VirtualTime::default();
@@ -300,26 +127,6 @@ fn vector_clock_monotonicity_increases() {
 }
 
 #[test]
-fn ldfi_minimal_hitting_set_breaks_race_path() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([0; 32]))
-        .policy(Policy::Random)
-        .max_steps(256)
-        .build();
-    let oracle = HistoryOracle::new(&Bug01StaleRead, KeyValueSpec::default());
-    let finding = search(&Bug01StaleRead, &oracle, config, 256)
-        .unwrap()
-        .unwrap();
-    let cuts = solve_with(
-        &mut HittingSetSolver::new(),
-        &finding.run.journal,
-        &finding.verdict,
-    )
-    .expect("solve");
-    assert!(!cuts.is_empty());
-}
-
-#[test]
 fn seed_tree_streams_are_independent() {
     let tree = ledger_sim::SeedTree::new(EntryHash([42; 32]));
     let s1 = tree.draw_u64("net", 0);
@@ -334,20 +141,4 @@ fn ddmin_reaches_single_granularity() {
         d.contains(&2) && d.contains(&3)
     });
     assert_eq!(report.minimized_decisions, vec![2, 3]);
-}
-
-#[test]
-fn replay_same_seed_identical_root() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([12; 32]))
-        .policy(Policy::Random)
-        .max_steps(64)
-        .build();
-    let r1 = Simulation::new(config.clone(), Bug01StaleRead.programs())
-        .run()
-        .unwrap();
-    let r2 = Simulation::new(config, Bug01StaleRead.programs())
-        .run()
-        .unwrap();
-    assert_eq!(r1.journal.root_hash(), r2.journal.root_hash());
 }

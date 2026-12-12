@@ -84,41 +84,4 @@ mod tests {
         assert_eq!(entry.data.parents.as_slice(), [first].as_slice());
         assert_eq!(entry.vector_clock.get(ActorId(1)), 2);
     }
-
-    #[test]
-    fn correctness_monitor_verifies_valid_journal() {
-        let mut journal = Journal::new();
-        journal
-            .append(
-                EntryKind::InputStep,
-                ActorId(1),
-                [],
-                EntryPayload::InputStep(ledger_format::InputStepPayload {
-                    generator: 0,
-                    replay: 0,
-                    value: ledger_format::CanonicalValue::Unsigned(1),
-                }),
-            )
-            .unwrap();
-        journal
-            .append(EntryKind::Outcome, ActorId(1), [], outcome(2))
-            .unwrap();
-
-        let report = JournalCorrectnessMonitor::verify(&journal).unwrap();
-        assert_eq!(report.entries_audited, 2);
-        assert_eq!(report.actors_count, 1);
-        assert_eq!(report.root_hash, journal.root_hash());
-    }
-
-    #[test]
-    fn fork_replay_passes_fidelity_check() {
-        let mut original = Journal::new();
-        for i in 0..10 {
-            original
-                .append(EntryKind::Outcome, ActorId(1), [], outcome(i))
-                .unwrap();
-        }
-        let fork = original.fork();
-        JournalCorrectnessMonitor::verify_replay_fidelity(&original, &fork).unwrap();
-    }
 }

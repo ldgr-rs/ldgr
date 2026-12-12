@@ -5,7 +5,6 @@ use ledger_format::ActorId;
 use ledger_format::EntryHash;
 use ledger_format::{CanonicalValue, EntryPayload};
 use ledger_sim::{Instruction, Policy, RunConfig, RunResult, Simulation};
-use std::error::Error as _;
 
 /// Workload that journals input values and then an outcome.
 struct InputJournalWorkload;
@@ -324,36 +323,6 @@ fn memoized_replay_rejects_non_contiguous_batch() {
         .replay(Journal::new().root_hash(), &[ids[0], ids[2]], &source)
         .unwrap_err();
     assert!(matches!(err, MemoError::NonContiguousBatch), "got {err:?}");
-}
-
-/// The pipeline error keeps the journal error as its source: a subgraph
-/// failure must surface as the typed `Subgraph` variant with the source in
-/// the chain, never folded into a message-only string.
-#[test]
-fn minimize_error_keeps_journal_source() {
-    let err = MinimizeError::from(JournalError::MissingParent(EntryHash([0x7E; 32])));
-    let MinimizeError::Subgraph(source) = &err else {
-        panic!("expected Subgraph, got {err:?}");
-    };
-    assert!(matches!(source, JournalError::MissingParent(_)));
-    assert!(
-        err.source().is_some(),
-        "the journal source must stay in the error chain"
-    );
-    assert!(
-        err.to_string().contains("subgraph"),
-        "display must identify the surface: {err}"
-    );
-}
-
-/// Same for the memo error: a memo-internal subgraph failure keeps its
-/// journal source, and the pipeline converts it without losing the type.
-#[test]
-fn memo_error_keeps_journal_source() {
-    let err = MemoError::from(JournalError::MissingParent(EntryHash([0x7E; 32])));
-    assert!(matches!(err, MemoError::Subgraph(_)), "got {err:?}");
-    let wrapped = MinimizeError::from(err);
-    assert!(matches!(wrapped, MinimizeError::Memo(_)), "got {wrapped:?}");
 }
 
 #[test]

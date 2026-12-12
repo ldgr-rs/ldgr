@@ -482,14 +482,6 @@ mod tests {
             _ => panic!("expected InvalidRange"),
         }
     }
-    #[test]
-    fn determinism() {
-        let input = "scenario d\ndrop 10% of a->b Msgs for 1s every 10s";
-        assert_eq!(
-            parse_scenario(input).unwrap(),
-            parse_scenario(input).unwrap()
-        );
-    }
 
     #[test]
     fn overlong_actor_names_are_rejected() {

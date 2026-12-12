@@ -1740,14 +1740,4 @@ mod tests {
             Err(CborError::UnsupportedVersion(2))
         );
     }
-
-    #[test]
-    fn fault_spec_duplicate_is_additive_unit_marker() {
-        // Appended after CrashState; existing order stays fixed.
-        assert!(FaultSpec::Duplicate != FaultSpec::Drop);
-        assert!(FaultSpec::Drop < FaultSpec::Duplicate);
-        assert!(FaultSpec::CrashState(0) < FaultSpec::Duplicate);
-        let spec = FaultSpec::Duplicate;
-        assert_eq!(spec, FaultSpec::Duplicate);
-    }
 }

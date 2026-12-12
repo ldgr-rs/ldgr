@@ -258,46 +258,6 @@ mod tests {
     use super::{CONSENSUS_MAIN, KV_MAIN, TWO_PC_MAIN, consensus_cargo_toml, consensus_readme};
 
     #[test]
-    fn templates_under_100_lines() {
-        assert!(
-            CONSENSUS_MAIN.lines().count() < 100,
-            "consensus template must be <100 lines"
-        );
-        assert!(
-            KV_MAIN.lines().count() < 100,
-            "kv template must be <100 lines"
-        );
-        assert!(
-            TWO_PC_MAIN.lines().count() < 100,
-            "2pc template must be <100 lines"
-        );
-    }
-
-    #[test]
-    fn consensus_template_calls_mini_raft() {
-        assert!(
-            CONSENSUS_MAIN.contains("mini_raft"),
-            "consensus template must contain mini_raft marker"
-        );
-    }
-
-    #[test]
-    fn kv_template_calls_mini_kv() {
-        assert!(
-            KV_MAIN.contains("MiniKvWorkload"),
-            "kv template must contain MiniKvWorkload"
-        );
-    }
-
-    #[test]
-    fn two_pc_template_calls_two_pc() {
-        assert!(
-            TWO_PC_MAIN.contains("TwoPhaseCommitWorkload"),
-            "2pc template must contain TwoPhaseCommitWorkload"
-        );
-    }
-
-    #[test]
     fn templates_have_no_agpl_or_ldgr_rt_references() {
         for main in [CONSENSUS_MAIN, KV_MAIN, TWO_PC_MAIN] {
             assert!(

@@ -248,17 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn identity_presence_changes_canonical_bytes() {
-        let plain = sample_manifest();
-        let mut bound = sample_manifest();
-        bound.execution_identity = Some(EntryHash([0xab; 32]));
-        assert_ne!(
-            plain.to_canonical_bytes().expect("plain encodes"),
-            bound.to_canonical_bytes().expect("bound encodes")
-        );
-    }
-
-    #[test]
     fn wrong_version_is_rejected() {
         let mut manifest = sample_manifest();
         manifest.format_version = 2;

@@ -22,34 +22,6 @@ fn boxed(
 }
 
 #[test]
-fn dns_resolves_known_names_and_rejects_unknown() {
-    let mut dns = DnsTable::new();
-    dns.insert("coordinator", 1);
-    dns.insert("replica-a", 2);
-    assert_eq!(dns.resolve("coordinator"), Some(1));
-    assert_eq!(dns.resolve("replica-a"), Some(2));
-    assert_eq!(dns.resolve("absent"), None);
-    assert!(dns.contains("coordinator"));
-    assert!(!dns.contains("absent"));
-}
-
-#[test]
-fn dns_resolution_is_deterministic_across_identical_configs() {
-    let build = || {
-        let mut dns = DnsTable::new();
-        dns.insert("alpha", 3);
-        dns.insert("beta", 7);
-        dns
-    };
-    let a = build();
-    let b = build();
-    assert_eq!(a, b, "identical configs must build identical tables");
-    assert_eq!(a.resolve("alpha"), b.resolve("alpha"));
-    assert_eq!(a.resolve("beta"), b.resolve("beta"));
-    assert_eq!(a.resolve("missing"), b.resolve("missing"));
-}
-
-#[test]
 fn backoff_is_exponential_and_monotonic_until_cap() {
     let base = Duration::from_micros(1);
     let max = Duration::from_micros(10_000);

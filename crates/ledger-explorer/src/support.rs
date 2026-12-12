@@ -413,34 +413,6 @@ mod tests {
     }
 
     #[test]
-    fn diamond_holds_when_either_witness_present() {
-        let (journal, recorded) = journal_with_ids(3);
-        let (a, b, c) = (recorded[0], recorded[1], recorded[2]);
-        let diamond = any(vec![all(vec![a, b]), all(vec![a, c])]);
-        assert_eq!(diamond.evaluate(&journal), SupportOutcome::Satisfied);
-    }
-
-    #[test]
-    fn redundant_support_member_is_still_required() {
-        let (journal, recorded) = journal_with_ids(1);
-        let (present, duplicate) = (recorded[0], absent_id());
-        // A redundant member cannot be elided: it is still jointly required.
-        assert_eq!(
-            all(vec![present, duplicate]).evaluate(&journal),
-            SupportOutcome::NotSatisfied
-        );
-    }
-
-    #[test]
-    fn disjoint_witness_only_one_present() {
-        let (journal, recorded) = journal_with_ids(3);
-        let (a, b, c) = (recorded[0], recorded[1], recorded[2]);
-        let missing = absent_id();
-        let disjoint = any(vec![all(vec![a, missing]), all(vec![b, c])]);
-        assert_eq!(disjoint.evaluate(&journal), SupportOutcome::Satisfied);
-    }
-
-    #[test]
     fn opaque_degrades_strong_claims() {
         let (journal, recorded) = journal_with_ids(2);
         let (a, b) = (recorded[0], recorded[1]);

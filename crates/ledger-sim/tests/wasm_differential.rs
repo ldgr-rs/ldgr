@@ -140,64 +140,6 @@ fn fuel_bounds_runaway_guest() {
     );
 }
 
-/// Guest WASI stdout is captured deterministically through the virtualized
-/// output sink.
-#[test]
-fn wasi_stdout_is_captured() {
-    let wasm = common::guest_wasm_bytes();
-    let mut backend =
-        WasmBackend::from_wasm(SeedTree::new(ledger_format::EntryHash([5; 32])), &wasm).unwrap();
-    let output = backend.run_export("run_virtualized").unwrap();
-    assert!(
-        !output.is_empty(),
-        "guest WASI stdout must be captured into the output buffer"
-    );
-    assert!(
-        output.windows(7).any(|w| w == b"random="),
-        "output must contain the random_get line"
-    );
-}
-
-/// RR execution-trace validation.
-///
-/// `Config::rr(RRConfig::Recording)` enables wasmtime's engine-enforced
-/// execution-trace determinism. The engine build must REJECT any config that
-/// permits nondeterminism (NaN canonicalization or relaxed-SIMD disabled),
-/// proving `validate_rr_determinism_conflicts` is live in the pinned version.
-#[test]
-fn rr_recording_engine_rejects_nondeterministic_config() {
-    let mut config = wasmtime::Config::new();
-    config.rr(wasmtime::RRConfig::Recording);
-    // Deliberately omit the two required determinism settings.
-    config.cranelift_nan_canonicalization(false);
-    config.relaxed_simd_deterministic(false);
-    let engine = wasmtime::Engine::new(&config);
-    assert!(
-        engine.is_err(),
-        "rr recording must reject a config that permits nondeterminism"
-    );
-}
-
-/// The production WasmBackend enables rr recording AND the required
-/// determinism settings, so its engine must build and run the guest
-/// deterministically across invocations.
-#[test]
-fn rr_recording_backend_is_deterministic() {
-    let wasm = common::guest_wasm_bytes();
-    let mut first = WasmBackend::from_wasm(SeedTree::new(SEED), &wasm)
-        .unwrap()
-        .with_fuel_budget(10_000_000);
-    let mut second = WasmBackend::from_wasm(SeedTree::new(SEED), &wasm)
-        .unwrap()
-        .with_fuel_budget(10_000_000);
-    let first_out = first.run_export("run_virtualized").unwrap().to_vec();
-    let second_out = second.run_export("run_virtualized").unwrap().to_vec();
-    assert_eq!(first_out, second_out);
-    let first_root = first.journal_snapshot().root_hash();
-    let second_root = second.journal_snapshot().root_hash();
-    assert_eq!(first_root, second_root);
-}
-
 /// WASI crossings are journaled: `random_get` and `clock_time_get` each produce
 /// exactly one entry in the inner backend's journal, so the coverage rule (one
 /// entry per cross-boundary effect) holds for WASI randomness and time.

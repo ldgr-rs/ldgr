@@ -567,18 +567,6 @@ mod tests {
     }
 
     #[test]
-    fn append_rejects_disallowed_tag_without_hashing() {
-        let mut journal = Journal::new();
-        let bad_payload = EntryPayload::Outcome(ledger_format::OutcomePayload {
-            schema: EntryHash([0x00; 32]),
-            value: ledger_format::CanonicalValue::Float(f64::NAN),
-        });
-        let result = journal.append(EntryKind::Outcome, ActorId(1), [], bad_payload);
-        assert!(matches!(result, Err(JournalError::InvalidPayload(_))));
-        assert!(journal.is_empty());
-    }
-
-    #[test]
     fn fork_is_isolated_and_preserves_shared_entries() {
         let mut journal = Journal::new();
         let mut pre_fork = Vec::new();

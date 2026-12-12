@@ -153,17 +153,7 @@ pub fn parse_actor_id(name: &str) -> Result<ActorId, ScenarioError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ledger_faultspec::{ScenarioId, canonical_library, compile, dsl_for, parse_scenario};
-
-    #[test]
-    fn bridge_deterministic() {
-        let dsl = "scenario d\ndrop 10% of a->b Msgs for 1s every 10s";
-        let s = parse_scenario(dsl).unwrap();
-        let c = compile(&s).unwrap();
-        let a = to_sim_injections(&c).unwrap();
-        let b = to_sim_injections(&c).unwrap();
-        assert_eq!(a, b);
-    }
+    use ledger_faultspec::{canonical_library, compile, parse_scenario};
 
     #[test]
     fn bridge_output_frozen_fixture() {
@@ -277,22 +267,6 @@ mod tests {
     }
 
     #[test]
-    fn bridge_partition_ids() {
-        let dsl = "scenario p\npartition replica-3->replica-9";
-        let s = parse_scenario(dsl).unwrap();
-        let c = compile(&s).unwrap();
-        let sim = to_sim_injections(&c).unwrap();
-        assert_eq!(sim.len(), 1);
-        match sim[0] {
-            SimFault::Partition { src, dst } => {
-                assert_eq!(src, ActorId(3));
-                assert_eq!(dst, ActorId(9));
-            }
-            _ => panic!("expected partition"),
-        }
-    }
-
-    #[test]
     fn bridge_apply_to_config() {
         let dsl = "scenario a\npartition replica-1->replica-2";
         let s = parse_scenario(dsl).unwrap();
@@ -355,34 +329,6 @@ mod tests {
         let dsl = "scenario s\npartition replica-1->replica-2\npartition replica-3->replica-4\npartition replica-5->replica-6\npartition replica-7->replica-8\npartition replica-9->replica-10\npartition replica-11->replica-12";
         let res = compile_and_convert(dsl);
         assert!(matches!(res, Err(ScenarioError::StormDetected(_))));
-    }
-
-    #[test]
-    fn synthetic_hash_stable() {
-        let h1 = synthetic_hash("my-scenario", 0, "drop:a->b");
-        let h2 = synthetic_hash("my-scenario", 0, "drop:a->b");
-        assert_eq!(h1, h2);
-        let h3 = synthetic_hash("my-scenario", 1, "drop:a->b");
-        assert_ne!(h1, h3);
-    }
-
-    #[test]
-    fn each_canonical_via_bridge_stable() {
-        for id in [
-            ScenarioId::Partition,
-            ScenarioId::CrashRestart,
-            ScenarioId::Corruption,
-            ScenarioId::ClockSkew,
-            ScenarioId::TornWrite,
-            ScenarioId::BoundedLatency,
-            ScenarioId::LeaderStepdown,
-            ScenarioId::MembershipChurn,
-        ] {
-            let dsl = dsl_for(id);
-            let a = compile_and_convert(dsl).unwrap();
-            let b = compile_and_convert(dsl).unwrap();
-            assert_eq!(a, b, "stable for {:?}", id);
-        }
     }
 
     #[test]

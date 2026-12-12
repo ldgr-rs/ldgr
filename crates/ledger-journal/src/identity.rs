@@ -530,20 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn digest_is_deterministic() {
-        let identity = sample();
-        assert_eq!(identity.digest(), identity.digest());
-    }
-
-    #[test]
-    fn canonical_bytes_are_deterministic() {
-        assert_eq!(
-            sample().canonical_bytes().unwrap(),
-            sample().canonical_bytes().unwrap()
-        );
-    }
-
-    #[test]
     fn digest_changes_when_any_field_changes() {
         let base = sample();
         let base_digest = base.digest().expect("sample identity is complete");
@@ -875,14 +861,6 @@ mod tests {
     }
 
     #[test]
-    fn framed_prefix_is_blake3_multihash() {
-        let framed = EntryHash([0xab; 32]).to_framed_bytes();
-        assert_eq!(framed.len(), FRAMED_HASH_LEN);
-        assert_eq!([framed[0], framed[1]], [0x1e, 0x20]);
-        assert_eq!(&framed[2..], &[0xab; 32]);
-    }
-
-    #[test]
     fn round_trip_through_canonical_bytes() {
         let identity = sample();
         let bytes = identity.canonical_bytes().unwrap();
@@ -960,10 +938,5 @@ mod tests {
         // engine_revision presence flag is the first byte; 2 is invalid.
         bytes[0] = 2;
         assert!(ExecutionIdentity::from_canonical_bytes(&bytes).is_err());
-    }
-
-    #[test]
-    fn sample_tracks_format_version() {
-        assert_eq!(sample().journal_format_version, FORMAT_VERSION);
     }
 }

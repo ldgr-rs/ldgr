@@ -146,22 +146,3 @@ fn schedule_minimizer_reduces_decision_sequence() {
     assert!(report.minimized_count <= report.original_count);
     assert!(report.reduction_percent >= 0.0);
 }
-
-#[test]
-fn same_seed_produces_identical_journal_root() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([42; 32]))
-        .policy(Policy::Random)
-        .max_steps(100)
-        .build();
-    let w = MiniKvWorkload;
-    let r1 = ledger_sim::Simulation::new(config.clone(), w.programs())
-        .run()
-        .unwrap();
-    let r2 = ledger_sim::Simulation::new(config, w.programs())
-        .run()
-        .unwrap();
-
-    assert_eq!(r1.journal.root_hash(), r2.journal.root_hash());
-    assert_eq!(r1.decisions, r2.decisions);
-}

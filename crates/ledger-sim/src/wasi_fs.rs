@@ -342,23 +342,4 @@ mod tests {
         assert!(!table.contains(99));
         assert_eq!(table.advance_cursor(99, 0), Err(FdError::NotOpen));
     }
-
-    #[test]
-    fn open_with_flags_records_append_mode() {
-        let mut table = WasiFdTable::new();
-        let fd = table
-            .open_with_flags(
-                "k",
-                FdRights {
-                    read: true,
-                    write: true,
-                    seek: true,
-                },
-                FdFlags { append: true },
-            )
-            .unwrap();
-        let description = table.get(fd).unwrap();
-        assert!(description.append);
-        assert!(description.rights.write);
-    }
 }

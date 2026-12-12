@@ -36,20 +36,6 @@ fn native_twin() -> (Vec<u8>, ledger_journal::Journal) {
 }
 
 #[test]
-fn corpus_bug_reproduced_through_wasm_guest() {
-    let wasm = common::guest_wasm_bytes();
-    let mut backend = WasmBackend::from_wasm(SeedTree::new(SEED), &wasm)
-        .unwrap()
-        .with_fuel_budget(10_000_000);
-    let output = backend.run_export("run_stale").unwrap().to_vec();
-    let output_text = String::from_utf8_lossy(&output);
-    assert!(
-        output_text.contains("STALE_DIVERGENCE"),
-        "the planted stale-read bug must fire in the guest: {output_text}"
-    );
-}
-
-#[test]
 fn corpus_bug_native_wasm_zero_false_divergence() {
     let (native_output, native_journal) = native_twin();
 

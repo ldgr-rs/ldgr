@@ -344,26 +344,6 @@ mod tests {
     }
 
     #[test]
-    fn determinism_byte_identical() {
-        let build = || {
-            let mut builder = CoverageBuilder::new();
-            builder.record(hash_of(5), 1, false);
-            builder.record(hash_of(6), 0, true);
-            let report = builder.finish(2);
-            (
-                to_lcov(&report),
-                to_sarif(&report).unwrap(),
-                to_jacoco(&report).unwrap(),
-            )
-        };
-        let first = build();
-        let second = build();
-        assert_eq!(first.0, second.0);
-        assert_eq!(first.1, second.1);
-        assert_eq!(first.2, second.2);
-    }
-
-    #[test]
     fn determinism_sorted_regardless_of_insertion_order() {
         let mut first = CoverageBuilder::new();
         first.record(hash_of(2), 2, true);

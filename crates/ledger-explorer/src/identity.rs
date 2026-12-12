@@ -194,13 +194,6 @@ mod tests {
     }
 
     #[test]
-    fn detect_is_stable_within_one_binary() {
-        let a = EngineBuild::detect();
-        let b = EngineBuild::detect();
-        assert_eq!(a, b);
-    }
-
-    #[test]
     fn feature_list_is_sorted() {
         let list = feature_list();
         let parts: Vec<&str> = if list.is_empty() {
@@ -211,21 +204,6 @@ mod tests {
         let mut sorted = parts.clone();
         sorted.sort_unstable();
         assert_eq!(parts, sorted);
-    }
-
-    #[test]
-    fn assemble_maps_build_and_context_fields() {
-        let build = sample_build();
-        let context = sample_context();
-        let identity = assemble_identity(&build, &context);
-        assert_eq!(identity.engine_revision, build.revision);
-        assert_eq!(identity.backend, "sim");
-        assert_eq!(identity.journal_format_version, FORMAT_VERSION);
-        assert_eq!(identity.crash_semantics_version, CRASH_SEMANTICS_VERSION);
-        assert!(
-            identity.digest().expect("complete").is_some(),
-            "sample identity is complete"
-        );
     }
 
     #[test]

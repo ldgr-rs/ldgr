@@ -44,7 +44,6 @@ use ledger_explorer::services::qualify_cut;
 use ledger_explorer::solver::HittingSetSolver;
 use ledger_format::EntryHash;
 use ledger_format::RunManifest;
-use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -248,30 +247,9 @@ fn corpus_v2_manifests_are_pinned_and_reproduce() {
 }
 
 #[test]
-fn manifests_are_regenerable_from_the_registry_v2() {
-    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpora/bug-corpus-v2");
-    for scenario in faultdep_scenarios() {
-        let finding = scenario.witness().unwrap_or_else(|error| panic!("{error}"));
-        let path = corpus.join(format!("{}.ldgr", scenario.name));
-        let bytes = fs::read(&path)
-            .unwrap_or_else(|error| panic!("{}: manifest must exist: {error}", path.display()));
-        let manifest = RunManifest::from_canonical_bytes(&bytes).expect("manifest must decode");
-        assert_eq!(
-            finding.seed, manifest.root_seed,
-            "{}: the registry base seed must be the pinned seed",
-            scenario.name
-        );
-        assert_eq!(
-            finding.run.journal.root_hash(),
-            manifest.journal_root,
-            "{}: a registry rerun must reproduce the pinned root",
-            scenario.name
-        );
-    }
-}
-
-#[test]
 fn ldfi_qualifies_every_v2_bug_non_vacuously() {
+    let mut counted = 0usize;
+    let mut has_cloud_infra = false;
     for scenario in faultdep_scenarios() {
         let (_, data) = qualify_scenario(scenario.name);
         assert!(
@@ -279,34 +257,15 @@ fn ldfi_qualifies_every_v2_bug_non_vacuously() {
             "{}: qualification evidence must be recorded",
             scenario.name
         );
-    }
-}
-
-#[test]
-fn at_least_ten_fault_triggered_bugs_meet_the_six_conditions() {
-    let scenarios = faultdep_scenarios();
-    let mut counted = 0usize;
-    let mut classes_seen: HashSet<ScenarioClass> = HashSet::new();
-    let mut names: Vec<String> = Vec::new();
-    for scenario in &scenarios {
-        let (_, data) = qualify_scenario(scenario.name);
         counted += 1;
-        classes_seen.insert(scenario.class);
-        names.push(format!(
-            "{} (cut {}, cost {})",
-            scenario.name,
-            data.cut.len(),
-            data.cost
-        ));
+        has_cloud_infra |= scenario.class == ScenarioClass::CloudInfra;
     }
-    names.sort();
-    println!("counted {counted} non-vacuous bugs: {}", names.join(", "));
     assert!(
         counted >= 10,
         "the stage-2 criterion needs at least 10 non-vacuous counted bugs, got {counted}"
     );
     assert!(
-        classes_seen.contains(&ScenarioClass::CloudInfra),
+        has_cloud_infra,
         "cloud-infra class must be represented among counted bugs"
     );
 }

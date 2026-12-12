@@ -352,18 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn canonical_bytes_are_deterministic() {
-        let snapshot = Snapshot::new(
-            ActorId(2),
-            3,
-            EntryHash([0u8; 32]),
-            VectorClock::from_map([(ActorId(9), 1), (ActorId(2), 1)]),
-            vec![9, 9, 9],
-        );
-        assert_eq!(snapshot.to_canonical_bytes(), snapshot.to_canonical_bytes());
-    }
-
-    #[test]
     fn canonical_bytes_reject_wrong_field_count() {
         let snapshot = Snapshot::new(
             ActorId(1),

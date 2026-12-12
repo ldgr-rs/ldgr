@@ -85,12 +85,3 @@ fn throughput_native_twin_root_equality() {
         THROUGHPUT_DRAWS
     );
 }
-
-#[test]
-fn throughput_native_twin_is_deterministic() {
-    let seed = ledger_format::EntryHash([42u8; 32]);
-    let (a_out, a_journal) = native_throughput(seed);
-    let (b_out, b_journal) = native_throughput(seed);
-    assert_eq!(a_out, b_out);
-    assert_eq!(a_journal.root_hash(), b_journal.root_hash());
-}

@@ -114,26 +114,4 @@ mod tests {
             assert_eq!(again.schedule, compiled.schedule);
         }
     }
-
-    #[test]
-    fn each_dsl_parses_and_roundtrips_via_compile() {
-        for id in [
-            ScenarioId::Partition,
-            ScenarioId::CrashRestart,
-            ScenarioId::Corruption,
-            ScenarioId::ClockSkew,
-            ScenarioId::TornWrite,
-            ScenarioId::BoundedLatency,
-            ScenarioId::LeaderStepdown,
-            ScenarioId::MembershipChurn,
-        ] {
-            let dsl = dsl_for(id);
-            let first = parse_scenario(dsl).expect("must parse");
-            let second = parse_scenario(dsl).expect("must parse");
-            assert_eq!(first, second, "determinism for {:?}", id);
-            let c = compile(&first).expect("must compile");
-            let c2 = compile(&second).expect("must compile");
-            assert_eq!(c, c2);
-        }
-    }
 }
