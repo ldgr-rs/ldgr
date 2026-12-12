@@ -23,35 +23,24 @@ The CLI parses untrusted inputs at explicit boundaries:
 
 * `.ldgr` manifests and CBOR payloads
 * Entry and journal framing
-* Hash, hex, URL, and path fields in manifests and queue records
-* Protobuf fields on control-plane paths
+* Hash, hex, URL, and path fields in manifests
 
 Every boundary validates before use. Lengths and counts are bounded, hashes
 are verified, and paths are checked before they touch the filesystem.
 Treat any red error from `ledger format --check` or `ledger repro` as a
 signal that the artifact is malformed.
 
-### IPC and network
-
-* UDS endpoints live in a private directory with restrictive socket
-  permissions and authenticate the peer where the platform supports peer
-  credentials.
-* gRPC and queue paths validate records before execution.
-* Do not expose the worker UDS directory or gRPC endpoint to untrusted
-  networks. Bind them to localhost or to a private interface.
-
 ### No secrets in logs or URLs
 
-Never put tokens or credentials in log lines or URL query strings. The
-worker reads artifact tokens from the environment. The CLI never logs
-secret values.
+Never put tokens or credentials in log lines or URL query strings. The CLI
+never logs secret values.
 
 ## What ldgr does not promise
 
 ldgr finds bugs in simulated runs. It does not sandbox the system under
-test for production use for now. Do not point the simulator or the worker at
-untrusted workloads on a production host. Run foreign or third-party guests
-in an isolated environment you control.
+test for production use for now. Do not point the simulator at untrusted
+workloads on a production host. Run foreign or third-party guests in an
+isolated environment you control.
 
 ldgr also does not promise that a clean simulation run equals production
 safety. A clean run means no bug was found for the seeds, schedules, and

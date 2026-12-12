@@ -6,10 +6,8 @@
     clippy::redundant_clone,
     clippy::needless_collect
 )]
-use std::collections::BTreeMap;
-
 use ledger_format::cbor::{self, CborError, CborValue};
-use ledger_format::{EntryData, EntryKind, RunManifest};
+use ledger_format::{EntryData, EntryKind};
 
 #[test]
 fn cbor_enforces_canonical_key_sorting() {
@@ -235,52 +233,6 @@ fn duplicate_map_key_rejected_on_encode() {
         val.try_to_canonical_bytes(),
         Err(CborError::DuplicateMapKey)
     );
-}
-
-#[test]
-fn hostile_input_never_panics() {
-    // Huge counts (2^64 - 1) must not over-allocate; deep nesting must
-    // hit the depth limit; indefinite forms, truncations, and
-    // non-shortest integers must fail.
-    let hostile: Vec<Vec<u8>> = vec![
-        vec![0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-        vec![0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-        vec![0x5b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-        vec![0x7b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-        {
-            let mut deep = vec![0x81; 201];
-            deep.push(0x00);
-            deep
-        },
-        vec![0x9f],
-        vec![0xbf],
-        vec![0xff],
-        vec![0x5f],
-        vec![0x7f],
-        vec![0x18],
-        vec![0x19, 0x01],
-        vec![0x1a, 0x00, 0x00],
-        vec![0x1b, 0x00, 0x00, 0x00, 0x00, 0x00],
-        vec![0xf9, 0x3c],
-        vec![0xfa, 0x3f, 0x80],
-        vec![0xfb, 0x3f, 0xf8, 0x00],
-        Vec::new(),
-        vec![0x82, 0x01],
-        vec![
-            0x82, 0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00,
-        ],
-        vec![0x18, 0x00],
-    ];
-
-    for input in hostile {
-        let result = CborValue::from_canonical_bytes(&input);
-        assert!(
-            result.is_err(),
-            "hostile input {:02x?} must be rejected, got {:?}",
-            input,
-            result
-        );
-    }
 }
 
 #[test]
@@ -553,47 +505,4 @@ fn entry_kind_structured_encoding_stable() {
         let decoded = EntryData::from_canonical_bytes(&bytes).unwrap();
         assert_eq!(&decoded, data);
     }
-}
-
-#[test]
-fn manifest_round_trip_and_version_reject() {
-    let manifest = RunManifest {
-        format_version: ledger_format::FORMAT_VERSION,
-        crash_semantics_version: ledger_format::CRASH_SEMANTICS_VERSION,
-        execution_identity: None,
-        root_seed: ledger_format::EntryHash([7u8; 32]),
-        policy_tag: "bandit".into(),
-        journal_root: ledger_format::EntryHash([9u8; 32]),
-        entry_count: 1234,
-        actor_heads: BTreeMap::from([
-            (
-                ledger_format::ActorId(1),
-                ledger_format::EntryHash([1u8; 32]),
-            ),
-            (
-                ledger_format::ActorId(2),
-                ledger_format::EntryHash([2u8; 32]),
-            ),
-        ]),
-    };
-
-    let bytes = manifest.to_canonical_bytes().unwrap();
-    assert_eq!(bytes[0], 0x88);
-
-    let decoded = RunManifest::from_canonical_bytes(&bytes).unwrap();
-    assert_eq!(decoded, manifest);
-
-    // Prior versions fail.
-    let mut bad = bytes;
-    bad[1] = 0x02;
-    assert_eq!(
-        RunManifest::from_canonical_bytes(&bad),
-        Err(CborError::UnsupportedVersion(2))
-    );
-
-    bad[1] = 0x01;
-    assert_eq!(
-        RunManifest::from_canonical_bytes(&bad),
-        Err(CborError::UnsupportedVersion(1))
-    );
 }

@@ -21,8 +21,6 @@ Rust 1.97.1, pinned in `rust-toolchain.toml`.
 - `rust-toolchain.toml` is the toolchain and target source of truth.
 - `README.md` is the user-facing entry point.
 - `docs/` contains the design source of truth.
-- `crates/ledger-format/proto/ledger/control/v2/control.proto` is the source
-  of truth for the control-plane wire contract.
 - `corpora/` contains planted ambient-API leaks and deterministic bug fixtures.
 
 Start work with:
@@ -45,10 +43,11 @@ The dependency direction is inward toward the format and journal layers:
 
 ```text
 ledger-format -> ledger-journal -> ledger-sim -> ledger-explorer -> ledger-cli
-       |              |              |              |
-       |              |              |              +-> ledger-worker
-       |              |              +-> ledger-flow, ledger-adapters
-       +-> ledger-faultspec, ledger-lint, ldgr-rt, wasm-guest, xtask
+       |               |                                ^                ^
+       +-> ledger-faultspec ----------------------------+                |
+                       +-> ledger-adapters ------------------------------+
+
+Standalone packages (no internal crate deps): ledger-lint, wasm-guest, xtask
 ```
 
 Use manifests and `cargo tree` to confirm this diagram when the workspace
@@ -56,17 +55,13 @@ changes. The main crate roles are:
 
 | Crate or path | Role |
 | --- | --- |
-| `ledger-format` | `no_std` canonical CBOR, entries, hashes, manifests, and protocol source |
+| `ledger-format` | `no_std` canonical CBOR, entries, hashes, and manifests |
 | `ledger-journal` | Causal DAG, vector clocks, persistence, segments, snapshots, and retention |
 | `ledger-sim` | Effects boundary, scheduler, virtual time, SimNet, SimFs, Wasm backend, and sentinel |
 | `ledger-explorer` | Oracles, search, LDFI, MaxSAT, minimization, certificates, and campaigns |
 | `ledger-faultspec` | Failure-spec DSL parser, compiler, and scenario library |
-| `ledger-flow` | Durable-execution step logging over the journal |
 | `ledger-adapters` | OTel span ingest and journal envelopes |
 | `ledger-cli` | `ledger` command-line composition root |
-| `ledger-worker` | Queue draining, task execution, UDS/gRPC transport, and artifact publication |
-| `ldgr-rt` | Apache-2.0 SUT porting facade and IPC boundary |
-| `rt-server` | AGPL runtime engine server backing SUT IPC transports |
 | `ledger-lint` | Static scanner for forbidden ambient APIs |
 | `wasm-guest` | Deterministic `wasm32-wasip1` guest |
 | `guests/` | Polyglot Wasm guest sources and prebuilt guest notes |
@@ -76,11 +71,10 @@ changes. The main crate roles are:
 or `-p` arguments for validation. Do not infer architecture or completion
 from a bare `cargo test` or `cargo check`.
 
-The license split is enforced by `cargo run -p xtask -- licenses`. Do not
-infer license safety from crate names or docs. Several integration-shaped
-crates currently depend directly on engine crates. Any change to those
-dependencies, crate licenses, or process-boundary assumptions needs explicit
-license and architecture review.
+All workspace crates are licensed under `BSD-3-Clause`, enforced by
+`cargo run -p xtask -- licenses` (which also keeps `ledger-adapters`
+restricted to contract-layer dependencies). Any change to crate licenses or
+workspace boundaries needs explicit review.
 
 ## Determinism boundary
 
@@ -96,11 +90,11 @@ interfaces:
 4. Use `SimFs`, never raw filesystem I/O.
 5. Use `SimNet`, never raw network I/O.
 
-Host-side tooling, the worker, the CLI, the runtime facade, adapters, and
-sentinel code may use host facilities only at an explicit boundary. Keep that
-code out of the simulation path. Preserve and justify
-`// ledger-lint:allow` and `// ledger-lint:allow:<PATTERN>` markers. Do not
-add an allow marker to hide a leak. Fix the boundary or add a focused test.
+Host-side tooling, the CLI, adapters, and sentinel code may use host
+facilities only at an explicit boundary. Keep that code out of the simulation
+path. Preserve and justify `// ledger-lint:allow` and
+`// ledger-lint:allow:<PATTERN>` markers. Do not add an allow marker to hide a
+leak. Fix the boundary or add a focused test.
 
 A deterministic run with the same build, seed, configuration, and inputs must
 produce the same effect order, journal entries, decisions, and output bytes.
@@ -115,18 +109,11 @@ Treat these as compatibility boundaries:
 - Do not change canonical CBOR, entry kinds, hash inputs, journal roots,
   manifests, or `.ldgr` framing without an approved format change and version
   review.
-- Do not change `ledger.control.v2` fields, field numbers, RPCs, or wire
-  semantics without updating the proto source, generated bindings,
-  compatibility tests, and docs together. Keep changes additive within a
-  version unless a version bump is approved.
 - Do not change public APIs, feature names, default features, crate licenses,
   or process boundaries without approval. Deprecate before removal when the
   compatibility policy requires it.
 - Validate untrusted input at every boundary. Bound lengths and counts. Validate
-  hashes, hex, paths, URLs, queue records, and protobuf fields before use.
-- UDS endpoints must use a private directory and restrictive socket permissions
-  and must authenticate the peer where the platform supports peer credentials.
-  Never put secrets in logs or URLs.
+  hashes, hex, paths, and URLs before use. Never put secrets in logs or URLs.
 
 For journal or Wasm performance work, preserve semantics first. Batch encoding
 or storage around per-entry hashes is allowed only if every entry ID, parent,
@@ -191,9 +178,6 @@ cargo run -p xtask -- doctor
 # no_std and feature surfaces
 cargo check -p ledger-format --no-default-features
 cargo check -p ledger-journal --no-default-features
-cargo check -p ldgr-rt --all-targets
-cargo check -p ldgr-rt --all-targets --features sim
-cargo check -p ldgr-rt --all-targets --features sim-link
 
 # Wasm prerequisites and parity
 cargo build --target wasm32-wasip1 -p wasm-guest
@@ -209,26 +193,11 @@ cargo build --release --target wasm32-wasip1 -p wasm-guest
 cargo test --release -p ledger-sim --features backend-wasm --test wasm_throughput_gate
 ```
 
-The worker has separate feature and service requirements. Run these when the
-worker, protocol, or control-plane surface changes:
-
-```sh
-cargo check -p ledger-worker --all-features --all-targets
-cargo clippy -p ledger-worker --all-features --all-targets -- -D warnings
-cargo nextest run -p ledger-worker --test cross_boundary --all-features --profile ci
-cargo nextest run -p ledger-worker --features grpc --test cross_boundary --profile ci
-```
-
-The gRPC test needs the protobuf toolchain. Do not turn an unavailable required
-service into a passing skip. Report the missing prerequisite and run the other
-checks.
-
 CI also runs checks that need extra tools or services. Run the applicable leg
 when changing its surface: `cargo hack` for feature combinations,
-`cargo audit` for the locked dependency graph, `buf lint` for the protobuf
-module, the format-conformance tests for cross-language encoding, and the
-polyglot Wasm workflow for guest changes. Inspect the workflow files for the
-exact tool versions and service setup.
+`cargo audit` for the locked dependency graph, the format-conformance tests
+for cross-language encoding, and the polyglot Wasm workflow for guest changes.
+Inspect the workflow files for the exact tool versions and service setup.
 
 Benchmarks are evidence, not correctness tests. Use Criterion benches only
 after correctness gates pass. Record the command, build profile, feature set,

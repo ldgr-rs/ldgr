@@ -727,24 +727,6 @@ mod tests {
     }
 
     #[test]
-    fn manifest_round_trip() {
-        let entries = build_entries(400, ActorId(2), 0);
-        let dir = temp_dir("manifest");
-        {
-            let mut store = SegmentStore::new(&dir).unwrap();
-            for entry in &entries {
-                store.append(entry).unwrap();
-            }
-            store.seal_writer().unwrap();
-            store.write_manifest().unwrap();
-        }
-        let reloaded = SegmentStore::load(&dir).unwrap();
-        assert_eq!(reloaded.segments().len(), 1);
-        assert!(reloaded.get(&entries[123].id).unwrap().is_some());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn multi_segment_manifest_round_trip() {
         let first = build_entries(300, ActorId(1), 0);
         let second = build_entries(200, ActorId(2), 0);

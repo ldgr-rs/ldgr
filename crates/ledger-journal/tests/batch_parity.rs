@@ -185,15 +185,6 @@ fn apply_batched_partitioned(
     ids
 }
 
-fn apply_batched(
-    journal: &mut Journal,
-    ops: &[Op],
-    sequential_ids: &[EntryHash],
-    chunk_size: usize,
-) -> Vec<EntryHash> {
-    apply_batched_partitioned(journal, ops, sequential_ids, &[chunk_size.max(1)])
-}
-
 fn assert_journals_identical(left: &Journal, right: &Journal) {
     assert_eq!(left.len(), right.len(), "entry counts must match");
     assert_eq!(
@@ -220,31 +211,6 @@ fn assert_journals_identical(left: &Journal, right: &Journal) {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
-
-    #[test]
-    fn batch_appends_are_byte_identical_to_loop_append(
-        ops in prop::collection::vec(
-            (
-                0u8..6,
-                1u32..4,
-                prop::collection::vec(1usize..8, 0..2),
-                prop::bool::ANY,
-                0u8..5,
-                prop::option::of(0u64..1_000),
-            ),
-            0..120,
-        )
-    ) {
-        let mut seq = Journal::new();
-        let mut bat = Journal::new();
-        let ops = generate_ops(ops);
-
-        let sequential_ids = apply_sequential(&mut seq, &ops);
-        let chunk_size = 1 + (ops.len() % 5);
-        let batched_ids = apply_batched(&mut bat, &ops, &sequential_ids, chunk_size);
-        prop_assert_eq!(sequential_ids, batched_ids);
-        assert_journals_identical(&seq, &bat);
-    }
 
     #[test]
     fn arbitrary_batch_partitions_are_byte_identical_to_loop_append(

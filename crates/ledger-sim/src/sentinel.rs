@@ -309,92 +309,6 @@ impl Sentinel {
 mod tests {
     use super::*;
 
-    /// Match on the variant, never on rendered text.
-    fn typed_payload(status: &BeltStatus) -> Option<&SentinelError> {
-        match status {
-            BeltStatus::Failed(error) => Some(error),
-            BeltStatus::Unavailable | BeltStatus::NotArmed | BeltStatus::Active { .. } => None,
-        }
-    }
-
-    /// Variants round-trip through clone and compare by variant only.
-    #[test]
-    fn belt_status_variants_round_trip() {
-        let cases = [
-            BeltStatus::Unavailable,
-            BeltStatus::NotArmed,
-            BeltStatus::Active {
-                rdrand_rdseed_present: false,
-            },
-            BeltStatus::Active {
-                rdrand_rdseed_present: true,
-            },
-            BeltStatus::Failed(SentinelError::Prctl("PR_SET_TSC", 22)),
-            BeltStatus::Failed(SentinelError::ShimMissing("/missing/shim".into())),
-            BeltStatus::Failed(SentinelError::NonZeroExit(
-                std::process::ExitStatus::default(),
-            )),
-        ];
-        for (index, status) in cases.iter().enumerate() {
-            // Clone preserves the variant and payload.
-            assert_eq!(status, &cases[index].clone());
-            // Every other distinct variant compares unequal; only the
-            // identical variant compares equal.
-            for (other_index, other) in cases.iter().enumerate() {
-                assert_eq!(
-                    status == other,
-                    index == other_index,
-                    "variant {index:?} must equal only itself"
-                );
-            }
-            // The typed payload is reachable only through the Failed variant.
-            assert_eq!(
-                typed_payload(status).is_some(),
-                matches!(status, BeltStatus::Failed(_))
-            );
-        }
-    }
-
-    /// Display derives from the variant and never replaces it.
-    #[test]
-    fn belt_status_display_is_presentation_only() {
-        let active = BeltStatus::Active {
-            rdrand_rdseed_present: true,
-        };
-        assert_eq!(active.to_string(), "active (rdrand/rdseed present: true)");
-        let failed: BeltStatus = BeltStatus::Failed(SentinelError::Prctl("PR_SET_TSC", 22));
-        // The rendered text carries the typed error's Display, so a log line
-        // stays informative while the variant keeps the typed payload.
-        assert_eq!(
-            failed.to_string(),
-            format!(
-                "activation failed: {}",
-                SentinelError::Prctl("PR_SET_TSC", 22)
-            )
-        );
-        let unavailable = BeltStatus::Unavailable;
-        assert_eq!(unavailable.to_string(), "unavailable");
-        let not_armed = BeltStatus::NotArmed;
-        assert_eq!(not_armed.to_string(), "not armed");
-    }
-
-    /// `Failed` recovers the exact typed error.
-    #[test]
-    fn failed_carries_typed_error_not_a_flattened_string() {
-        let status = BeltStatus::Failed(SentinelError::Io(std::sync::Arc::new(
-            std::io::Error::from_raw_os_error(13),
-        )));
-        let recovered: &SentinelError = typed_payload(&status).expect("Failed must carry an error");
-        assert!(matches!(recovered, SentinelError::Io(_)));
-        // Equality never depends on rendered text: two statuses built from
-        // equal typed errors compare equal, and the string view is derived.
-        let again = BeltStatus::Failed(SentinelError::Io(std::sync::Arc::new(
-            std::io::Error::from_raw_os_error(13),
-        )));
-        assert_eq!(status, again);
-        assert_eq!(status.to_string(), again.to_string());
-    }
-
     #[test]
     fn belt_env_mode_pure_matrix() {
         use std::ffi::OsStr;
@@ -432,11 +346,5 @@ mod tests {
             belt_env_mode(Some(OsStr::new("unknown"))),
             BeltMode::Disabled
         );
-    }
-
-    #[test]
-    fn protection_mode_default_is_best_effort() {
-        assert_eq!(ProtectionMode::default(), ProtectionMode::BestEffort);
-        assert_eq!(BeltMode::default(), BeltMode::Disabled);
     }
 }

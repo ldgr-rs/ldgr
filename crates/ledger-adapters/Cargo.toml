@@ -3,7 +3,7 @@ name = "ledger-adapters"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license.workspace = true
 description = "OTel ingest adapters for ledger journal"
 readme = "README.md"
 

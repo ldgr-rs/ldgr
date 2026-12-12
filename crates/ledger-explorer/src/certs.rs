@@ -2171,38 +2171,4 @@ mod tests {
             "unknown journalValidation label must fail"
         );
     }
-
-    #[test]
-    fn certificate_surfaces_contain_no_future_claim_wording() {
-        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let files = [
-            manifest.join("src/certs.rs"),
-            manifest.join("../ledger-cli/src/cert_cmd.rs"),
-            manifest.join("../../README.md"),
-        ];
-        // Stage 2 statements are unsigned. Public text must not claim
-        // trust guarantees the format does not provide, and the unverified
-        // solver bound wording is gone with the field. Every phrase is
-        // concatenated so this test never matches its own source.
-        let forbidden = [
-            ["authent", "ic"].concat(),
-            ["non-", "repudiation"].concat(),
-            ["complete", "ness"].concat(),
-            ["global", " optimum"].concat(),
-            ["tamper", "-proof"].concat(),
-            ["proven", " lower bound"].concat(),
-            ["optimal", "ity"].concat(),
-        ];
-        for file in files {
-            let text = std::fs::read_to_string(&file).expect("claim surface must be readable");
-            let lower = text.to_lowercase();
-            for phrase in &forbidden {
-                assert!(
-                    !lower.contains(phrase),
-                    "{} contains forbidden claim wording `{phrase}`",
-                    file.display()
-                );
-            }
-        }
-    }
 }

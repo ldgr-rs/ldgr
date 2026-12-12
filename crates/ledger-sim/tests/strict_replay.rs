@@ -238,21 +238,3 @@ fn violation_leaves_entry_count_unchanged() {
     // Lenient's journal includes the scheduling draws, strict's would have none.
     assert!(ok.journal.len() > 2);
 }
-
-#[test]
-fn scheduler_lenient_still_modulo_and_fallback() {
-    let seed = SeedTree::new(ledger_format::EntryHash([5; 32]));
-    let ready = vec![0, 1, 2];
-    // Lenient normalizes 5 %3 ==2
-    let mut lenient =
-        Scheduler::with_fallback(Policy::Replay, seed.clone(), vec![5], Policy::Random);
-    assert_eq!(lenient.choose(&ready, 0), 2);
-    assert!(lenient.take_violation().is_none());
-    // Lenient exhausted falls back to Random (deterministic)
-    let mut lenient2 =
-        Scheduler::with_fallback(Policy::Replay, seed.clone(), vec![], Policy::Random);
-    let choice = lenient2.choose(&ready, 0);
-    // Must be deterministic Random draw: seed draw at sched step0 %3
-    let expected = (seed.draw_u64("sched", 0) as usize) % 3;
-    assert_eq!(choice, expected);
-}

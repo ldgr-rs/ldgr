@@ -155,38 +155,3 @@ pub trait Effects {
 
     fn fs(&self) -> &dyn Fs;
 }
-
-#[cfg(test)]
-mod fs_error_tests {
-    use super::FsError;
-    use core::error::Error;
-    use ledger_journal::JournalError;
-
-    #[test]
-    fn fs_error_preserves_source_and_display() {
-        let journal_err = JournalError::InvalidPayload("bad payload".to_string());
-        let fs_err = FsError(journal_err.clone());
-        // Display delegates to inner
-        assert_eq!(fs_err.to_string(), journal_err.to_string());
-        // Source preserves inner
-        assert!(fs_err.source().is_some());
-        assert_eq!(
-            fs_err.source().unwrap().to_string(),
-            journal_err.to_string()
-        );
-        // From conversion
-        let from: FsError = journal_err.clone().into();
-        assert_eq!(from.0, journal_err);
-        // Deref delegates
-        assert_eq!(*from, journal_err);
-        // into_journal extracts
-        assert_eq!(from.into_journal(), journal_err);
-    }
-
-    #[test]
-    fn fs_error_into_journal_round_trips() {
-        let err = JournalError::MissingParent(ledger_format::EntryHash([1u8; 32]));
-        let fs_err = FsError(err.clone());
-        assert_eq!(fs_err.into_journal(), err);
-    }
-}

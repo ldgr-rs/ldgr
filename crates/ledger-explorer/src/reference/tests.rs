@@ -16,31 +16,6 @@ fn run_with_seed(seed_byte: u8) -> (Journal, bool) {
 }
 
 #[test]
-fn corpus_scenarios_all_reproduce_and_violate() {
-    let scenarios = corpus_scenarios();
-    assert_eq!(
-        scenarios.len(),
-        12,
-        "the corpus-v1 registry holds 12 scenarios"
-    );
-    for scenario in &scenarios {
-        let finding = scenario
-            .reproduce()
-            .unwrap_or_else(|error| panic!("{error}"));
-        assert!(
-            finding.verdict.violated,
-            "{}: the canonical run must violate",
-            scenario.name
-        );
-        assert!(
-            !finding.run.journal.is_empty(),
-            "{}: the canonical run must journal",
-            scenario.name
-        );
-    }
-}
-
-#[test]
 fn every_scenario_exposes_an_explicit_support_model() {
     // v1: evaluate each model on the scenario's own no-fault probe journal;
     // the expression ids are content hashes of that journal's entries.

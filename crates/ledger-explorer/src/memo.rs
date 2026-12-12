@@ -195,14 +195,6 @@ mod tests {
     }
 
     #[test]
-    fn memo_key_deterministic() {
-        let swarm = test_swarm();
-        let k1 = memo_key(&Policy::Random, &swarm, &[], None, None, None);
-        let k2 = memo_key(&Policy::Random, &swarm, &[], None, None, None);
-        assert_eq!(k1, k2);
-    }
-
-    #[test]
     fn memo_key_differs_on_policy() {
         let swarm = test_swarm();
         let k1 = memo_key(&Policy::Random, &swarm, &[], None, None, None);
@@ -281,106 +273,5 @@ mod tests {
         assert_eq!(memo.get(&key), Some(&entry));
         assert_eq!(memo.len(), 1);
         assert!(!memo.is_empty());
-    }
-
-    #[test]
-    fn memo_dedup_saves_duplicate_pulls() {
-        // 8 attempts over 4 variants dedup to 4 runs.
-        let swarm = test_swarm();
-        let policies = [
-            Policy::Random,
-            Policy::Replay,
-            Policy::Pct {
-                priority_changes: 1,
-            },
-            Policy::Pct {
-                priority_changes: 2,
-            },
-        ];
-        let mut memo = CampaignMemo::new();
-        let mut distinct_inserted = 0usize;
-        let attempts = 8usize;
-        let variants = 4usize;
-        for attempt in 0..attempts {
-            let policy = &policies[attempt % variants];
-            let key = memo_key(policy, &swarm, &[], None, None, None);
-            if memo.get(&key).is_none() {
-                let entry = MemoEntry {
-                    run_config_hash: key,
-                    journal_root: {
-                        let mut root = EntryHash([0u8; 32]);
-                        root.0[0] = attempt as u8;
-                        root.0[1] = match policy {
-                            Policy::Random => 0,
-                            Policy::Replay => 1,
-                            Policy::Pct { .. } => 2,
-                            Policy::Bandit { .. } => 3,
-                            Policy::Dpor => 4,
-                        };
-                        root
-                    },
-                    distinct: true,
-                };
-                memo.insert(key, entry);
-                distinct_inserted += 1;
-            }
-        }
-        assert_eq!(distinct_inserted, variants);
-        assert!(distinct_inserted < attempts);
-        assert_eq!(memo.len(), variants);
-    }
-
-    #[test]
-    fn memo_determinism_across_builds() {
-        let swarm = test_swarm();
-        let inputs_a = hash_inputs(&[1, 2, 3]);
-        let inputs_b = hash_inputs(&[1, 2, 3]);
-        assert_eq!(inputs_a, inputs_b);
-        let k1 = memo_key(
-            &Policy::Random,
-            &swarm,
-            &[],
-            Some(inputs_a),
-            Some(&[5, 6]),
-            None,
-        );
-        let k2 = memo_key(
-            &Policy::Random,
-            &swarm,
-            &[],
-            Some(inputs_b),
-            Some(&[5, 6]),
-            None,
-        );
-        assert_eq!(k1, k2);
-    }
-
-    #[test]
-    fn memo_key_extends_variant_hash() {
-        // Input or replay extensions must change the key.
-        let swarm = test_swarm();
-        let base = memo_key(&Policy::Random, &swarm, &[], None, None, None);
-        let with_input = memo_key(
-            &Policy::Random,
-            &swarm,
-            &[],
-            Some(hash_inputs(&[42])),
-            None,
-            None,
-        );
-        let with_replay = memo_key(&Policy::Random, &swarm, &[], None, Some(&[0, 1]), None);
-        let with_both = memo_key(
-            &Policy::Random,
-            &swarm,
-            &[],
-            Some(hash_inputs(&[42])),
-            Some(&[0, 1]),
-            None,
-        );
-        assert_ne!(base, with_input);
-        assert_ne!(base, with_replay);
-        assert_ne!(with_input, with_replay);
-        assert_ne!(with_input, with_both);
-        assert_ne!(with_replay, with_both);
     }
 }

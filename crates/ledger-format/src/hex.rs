@@ -97,27 +97,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_short() {
-        assert_eq!(
-            hash_from_hex(&"0".repeat(63)),
-            Err(HexError::InvalidLength(63))
-        );
-    }
-
-    #[test]
-    fn rejects_long() {
-        assert_eq!(
-            hash_from_hex(&"0".repeat(65)),
-            Err(HexError::InvalidLength(65))
-        );
-    }
-
-    #[test]
-    fn rejects_odd_length() {
-        assert_eq!(
-            hash_from_hex(&"0".repeat(31)),
-            Err(HexError::InvalidLength(31))
-        );
+    fn rejects_wrong_length() {
+        for len in [63, 65, 31] {
+            assert_eq!(
+                hash_from_hex(&"0".repeat(len)),
+                Err(HexError::InvalidLength(len))
+            );
+        }
     }
 
     #[test]

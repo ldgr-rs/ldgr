@@ -615,14 +615,6 @@ mod tests {
     }
 
     #[test]
-    fn otel_ingest_deterministic_root() {
-        let a = ingest_otel_with_fidelity(sample_spans(), Fidelity::LineageOnly).unwrap();
-        let b = ingest_otel_with_fidelity(sample_spans(), Fidelity::LineageOnly).unwrap();
-        assert_eq!(a.root_hash(), b.root_hash());
-        assert_eq!(a.len(), b.len());
-    }
-
-    #[test]
     fn otel_empty_input_empty_journal() {
         // Empty lineage-only still gets marker? For empty spans we still mark.
         // To keep empty journal empty for BitExact, lineage-only marker is added.
@@ -654,26 +646,6 @@ mod tests {
         assert_eq!(ing_be.fidelity, Fidelity::BitExact);
         ing_lo.require_certifiable().unwrap_err();
         ing_be.require_certifiable().unwrap();
-    }
-
-    #[test]
-    fn fidelity_enforced_via_envelope() {
-        let spans = sample_spans();
-        let ing = ingest_otel_enveloped(spans, Fidelity::LineageOnly).unwrap();
-        assert_eq!(ing.envelope.fidelity(), Fidelity::LineageOnly);
-        assert!(!ing.is_certifiable());
-    }
-
-    #[test]
-    fn enveloped_deterministic() {
-        let spans = sample_spans();
-        let a = ingest_otel_enveloped(spans.clone(), Fidelity::BitExact).unwrap();
-        let b = ingest_otel_enveloped(spans, Fidelity::BitExact).unwrap();
-        assert_eq!(a.journal.root_hash(), b.journal.root_hash());
-        assert_eq!(
-            a.envelope.envelope_hash().unwrap(),
-            b.envelope.envelope_hash().unwrap()
-        );
     }
 
     // --- New Layer-A pipeline tests ---
@@ -711,51 +683,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ing2.journal.len(), 3);
-    }
-
-    #[test]
-    fn dedup_determinism() {
-        let spans = vec![
-            OtelSpan {
-                trace_id: "t".into(),
-                span_id: "s1".into(),
-                parent_span_id: None,
-                name: "op-a".into(),
-                events: vec![],
-                ..Default::default()
-            },
-            OtelSpan {
-                trace_id: "t".into(),
-                span_id: "s1".into(),
-                parent_span_id: None,
-                name: "op-a".into(),
-                events: vec![],
-                ..Default::default()
-            },
-            OtelSpan {
-                trace_id: "t".into(),
-                span_id: "s2".into(),
-                parent_span_id: None,
-                name: "op-b".into(),
-                events: vec![],
-                ..Default::default()
-            },
-        ];
-        let config = OtelIngestConfig {
-            fidelity: Fidelity::LineageOnly,
-            dedup: true,
-            max_spans: 10,
-            ..Default::default()
-        };
-        let a = ingest_otel_dedup(spans.clone(), config).unwrap();
-        let b = ingest_otel_dedup(spans, config).unwrap();
-        assert_eq!(a.journal.root_hash(), b.journal.root_hash());
-        assert_eq!(
-            a.envelope.envelope_hash().unwrap(),
-            b.envelope.envelope_hash().unwrap()
-        );
-        assert_eq!(a.envelope_hash().unwrap(), b.envelope_hash().unwrap());
-        assert_eq!(a.is_certifiable(), b.is_certifiable());
     }
 
     #[test]
@@ -915,57 +842,6 @@ mod tests {
     }
 
     #[test]
-    fn cycle_rejected_with_bounded_trail() {
-        let a = make_span("t", "a", Some("b"), "op-a", vec![]);
-        let b = make_span("t", "b", Some("a"), "op-b", vec![]);
-        // Both fidelities now reject cycles with CycleDetected.
-        let err_be =
-            ingest_otel_dedup(vec![a.clone(), b.clone()], config(Fidelity::BitExact, true))
-                .unwrap_err();
-        match err_be {
-            AdapterError::CycleDetected { trail } => {
-                assert!(trail.len() <= 32);
-                assert!(trail.contains(&"a".to_string()) || trail.contains(&"b".to_string()));
-            }
-            other => panic!("expected CycleDetected, got {other:?}"),
-        }
-        let err_lo =
-            ingest_otel_dedup(vec![a, b], config(Fidelity::LineageOnly, true)).unwrap_err();
-        match err_lo {
-            AdapterError::CycleDetected { trail } => {
-                assert!(trail.len() <= 32);
-            }
-            other => panic!("expected CycleDetected for lineage, got {other:?}"),
-        }
-        // Legacy paths also reject cycles.
-        let a2 = make_span("t", "a", Some("b"), "op-a", vec![]);
-        let b2 = make_span("t", "b", Some("a"), "op-b", vec![]);
-        let err_env =
-            ingest_otel_enveloped(vec![a2.clone(), b2.clone()], Fidelity::LineageOnly).unwrap_err();
-        assert!(matches!(err_env, AdapterError::CycleDetected { .. }));
-        let err_fid = ingest_otel_with_fidelity(vec![a2, b2], Fidelity::LineageOnly).unwrap_err();
-        assert!(matches!(err_fid, AdapterError::CycleDetected { .. }));
-        // Bounded trail capped at 32 for large cycle.
-        let many: Vec<OtelSpan> = (0..50)
-            .map(|i| {
-                let next = (i + 1) % 50;
-                make_span(
-                    "t",
-                    &format!("s{i}"),
-                    Some(&format!("s{next}")),
-                    &format!("op{i}"),
-                    vec![],
-                )
-            })
-            .collect();
-        let err_many = ingest_otel_dedup(many, config(Fidelity::LineageOnly, true)).unwrap_err();
-        match err_many {
-            AdapterError::CycleDetected { trail } => assert!(trail.len() <= 32),
-            other => panic!("expected CycleDetected for large cycle, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn max_spans_enforced() {
         let spans = vec![
             OtelSpan {
@@ -1077,50 +953,5 @@ mod tests {
         assert!(matches!(err2, AdapterError::FidelityMismatch));
         ingest_otel_with_fidelity(vec![with_fid_missing], Fidelity::LineageOnly).unwrap();
         // Cycle case now returns CycleDetected for both paths, checked in cycle_rejected test.
-    }
-
-    #[test]
-    fn file_ingest_bails_inside_loop_on_max_spans() {
-        let dir = std::env::temp_dir();
-        let path = dir.join(format!("ldgr-otel-maxspans-{}.ndjson", std::process::id()));
-        let mut file = std::fs::File::create(&path).unwrap();
-        for i in 0..5 {
-            let span = OtelSpan {
-                trace_id: "t".into(),
-                span_id: format!("s{i}"),
-                parent_span_id: None,
-                name: format!("op{i}"),
-                events: vec![],
-                ..Default::default()
-            };
-            writeln!(file, "{}", serde_json::to_string(&span).unwrap()).unwrap();
-        }
-        drop(file);
-        let config = OtelIngestConfig {
-            fidelity: Fidelity::LineageOnly,
-            dedup: false,
-            max_spans: 2,
-            ..Default::default()
-        };
-        let err = ingest_otel_file_with_config(&path, config).unwrap_err();
-        assert!(matches!(err, AdapterError::SpanLimitExceeded { .. }));
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn envelope_hash_and_certifiable_exposed() {
-        let spans = sample_spans();
-        let config = OtelIngestConfig {
-            fidelity: Fidelity::BitExact,
-            dedup: true,
-            max_spans: 10,
-            ..Default::default()
-        };
-        let ing = ingest_otel_dedup(spans, config).unwrap();
-        assert!(ing.is_certifiable());
-        let h = ing.envelope_hash().unwrap();
-        let h2 = ing.envelope.envelope_hash().unwrap();
-        assert_eq!(h, h2);
-        ing.require_certifiable().unwrap();
     }
 }

@@ -10,7 +10,7 @@ It makes a controlled failure repeatable. With the same build, configuration, se
 
 ## Can I test my real network code?
 
-No, not directly. Simulation code must not reach for real sockets, real clocks, real randomness or real disk. You port the effectful parts to the effects boundary - virtual time, seeded random streams, SimNet and SimFs. See [Architecture](architecture.md) for the boundary rules. Host-side tooling, adapters and the worker can use real I/O.
+No, not directly. Simulation code must not reach for real sockets, real clocks, real randomness or real disk. You port the effectful parts to the effects boundary - virtual time, seeded random streams, SimNet and SimFs. See [Architecture](architecture.md) for the boundary rules. Host-side tooling and adapters can use real I/O.
 
 ## What happens when a run hangs?
 
@@ -40,7 +40,7 @@ Yes. The engine ships a tokio backend for virtual time and seeded scheduling, an
 
 ## What languages can I use?
 
-The engine is Rust. Guests can be polyglot via `wasm32-wasip1` - any language that can target that wasm profile can run as a guest. The CLI, worker and adapters are Rust as well.
+The engine is Rust. Guests can be polyglot via `wasm32-wasip1` - any language that can target that wasm profile can run as a guest. The CLI and adapters are Rust as well.
 
 ## How do I choose a scheduling policy?
 
@@ -52,13 +52,9 @@ ldgr journals effects in a causal DAG, uses lineage to target fault hypotheses, 
 
 ## What is the license?
 
-Three license layers, on purpose:
+All crates in the workspace are licensed under **BSD-3-Clause** (`Copyright (c) 2026 ldgr contributors`).
 
-* Contracts and codecs - `ledger-format`, `ledger-journal`, `wasm-guest`: MIT OR Apache-2.0. Embed them freely.
-* Engine - `ledger-sim`, `ledger-explorer`: AGPL-3.0-or-later, with a commercial license available.
-* Tooling - CLI, worker, adapters, rt, lint, flow, faultspec: Apache-2.0.
-
-`xtask licenses` enforces the split in CI. See the license table in the README and the `LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE`, and `LICENSE-AGPL-3.0` files at the repo root for the current text.
+`cargo run -p xtask -- licenses` verifies the `BSD-3-Clause` license across every crate in CI. See [LICENSE](../LICENSE) and [NOTICE](../NOTICE) at the repo root for the full text.
 
 ## How do I report a security issue?
 

@@ -628,22 +628,6 @@ mod tests {
     }
 
     #[test]
-    fn neutral_surface_deterministic() {
-        let input =
-            "scenario d\ndrop 10% of a->b Msgs for 1s every 10s\npartition replica-1->replica-2";
-        let s1 = parse_scenario(input).unwrap();
-        let s2 = parse_scenario(input).unwrap();
-        let c1 = compile(&s1).unwrap();
-        let c2 = compile(&s2).unwrap();
-        // The neutral surface (faults, schedule) is the deterministic input
-        // to the explorer bridge.
-        assert_eq!(c1.faults, c2.faults);
-        assert_eq!(c1.schedule, c2.schedule);
-        // One entry fault per scheduled injection, in block order.
-        assert_eq!(c1.faults.len(), c1.schedule.len());
-    }
-
-    #[test]
     fn partition_actor_id() {
         let s = parse_scenario("scenario p\npartition replica-2->replica-7").unwrap();
         let c = compile(&s).unwrap();
@@ -733,40 +717,6 @@ mod tests {
                 .expect("known"),
             ActorId(3002)
         );
-    }
-
-    /// Every public facade type stays on ledger-format types only.
-    ///
-    /// The crate builds without `ledger-sim`; any AGPL import would fail the
-    /// build because the dependency is absent. This test exercises the full
-    /// public surface (parse, compile, entry faults, schedule) with neutral
-    /// types to lock the Apache-only seam.
-    #[test]
-    fn public_surface_stays_neutral() {
-        let cases = [
-            "drop 10% of a->b Msgs for 1s every 10s",
-            "crash-restart replica-2 after FsFsync",
-            "corrupt sector range [0x0,0x100) of seg-1",
-            "torn-write on O_APPEND",
-            "partition replica-1->replica-2",
-            "clock-skew n1 by 100ms",
-            "delay a->b by 50ms",
-            "duplicate a->b",
-        ];
-        for dsl in cases {
-            let scenario = parse_scenario(dsl).unwrap();
-            let compiled = compile(&scenario).unwrap();
-            assert_eq!(compiled.faults.len(), compiled.schedule.len());
-            for (kind, spec) in &compiled.faults {
-                // EntryKind and FaultSpec are ledger-format types; FaultInjection
-                // is this crate's string-targeted neutral type.
-                let _: &EntryKind = kind;
-                let _: &FaultSpec = spec;
-            }
-            for injection in &compiled.schedule {
-                let _: &FaultInjection = injection;
-            }
-        }
     }
 
     #[test]

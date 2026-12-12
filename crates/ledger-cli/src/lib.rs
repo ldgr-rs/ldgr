@@ -19,8 +19,6 @@ pub mod coverage_cmd;
 pub mod faults_cmd;
 pub mod format_check;
 pub mod ldfi_cmd;
-#[cfg(unix)]
-pub mod rt_server;
 pub mod scaffold;
 pub mod scaffold_consensus;
 
@@ -247,9 +245,6 @@ pub enum Command {
         /// Overwrite existing files.
         #[arg(long)]
         force: bool,
-        /// Scaffold an ldgr-rt based SUT crate.
-        #[arg(long)]
-        sut: bool,
     },
     /// Inspect a .ldgr or CBOR file.
     Format {
@@ -324,14 +319,6 @@ pub enum Command {
         /// Overwrite existing files.
         #[arg(long)]
         force: bool,
-    },
-    /// Hidden: run the ldgr-rt IPC engine server over a Unix socket.
-    #[cfg(unix)]
-    #[command(hide = true)]
-    RtServer {
-        /// Path to Unix socket for the SUT facade transport.
-        #[arg(long)]
-        socket: PathBuf,
     },
 }
 

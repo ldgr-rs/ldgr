@@ -6,12 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::scaffold::{ScaffoldError, ScaffoldReport};
 
-const CONSENSUS_MAIN: &str = r#"// License notice: this template links the AGPL engine crates
-// (ledger-sim, ledger-explorer) by path. Building it creates an AGPL-covered
-// binary. Keep SUT logic behind the Apache-2.0 ldgr-rt IPC boundary
-// (ldgr_rt::run_named over rt-server) when you need a non-AGPL result; use
-// this direct link only for in-workspace exploration.
-use ledger_explorer::reference::mini_raft;
+const CONSENSUS_MAIN: &str = r#"use ledger_explorer::reference::mini_raft;
 use ledger_format::EntryHash;
 use ledger_sim::{Policy, RunConfig, Simulation};
 use ledger_explorer::oracle::{Oracle, PropertyOracle};
@@ -39,12 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 "#;
 
-const KV_MAIN: &str = r#"// License notice: this template links the AGPL engine crates
-// (ledger-sim, ledger-explorer) by path. Building it creates an AGPL-covered
-// binary. Keep SUT logic behind the Apache-2.0 ldgr-rt IPC boundary
-// (ldgr_rt::run_named over rt-server) when you need a non-AGPL result; use
-// this direct link only for in-workspace exploration.
-use ledger_explorer::search::search;
+const KV_MAIN: &str = r#"use ledger_explorer::search::search;
 use ledger_explorer::workloads::MiniKvWorkload;
 use ledger_explorer::{HistoryOracle, KeyValueSpec};
 use ledger_format::EntryHash;
@@ -64,12 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 "#;
 
-const TWO_PC_MAIN: &str = r#"// License notice: this template links the AGPL engine crates
-// (ledger-sim, ledger-explorer) by path. Building it creates an AGPL-covered
-// binary. Keep SUT logic behind the Apache-2.0 ldgr-rt IPC boundary
-// (ldgr_rt::run_named over rt-server) when you need a non-AGPL result; use
-// this direct link only for in-workspace exploration.
-use ledger_explorer::search::search;
+const TWO_PC_MAIN: &str = r#"use ledger_explorer::search::search;
 use ledger_explorer::workloads::TwoPhaseCommitWorkload;
 use ledger_explorer::oracle::AssertionOracle;
 use ledger_format::EntryHash;
@@ -114,9 +99,9 @@ pub fn scaffold_consensus(
     })?;
     let package_name = sanitize_package_name(dir);
     let explorer_path = locate_crate_path(dir, "crates/ledger-explorer");
+    let format_path = locate_crate_path(dir, "crates/ledger-format");
     let sim_path = locate_crate_path(dir, "crates/ledger-sim");
-    let rt_path = locate_crate_path(dir, "crates/ldgr-rt");
-    let cargo = consensus_cargo_toml(&package_name, &explorer_path, &sim_path, &rt_path);
+    let cargo = consensus_cargo_toml(&package_name, &explorer_path, &format_path, &sim_path);
     let readme = consensus_readme(&package_name);
     let targets: Vec<(PathBuf, Vec<u8>)> = vec![
         (dir.join("Cargo.toml"), cargo.into_bytes()),
@@ -236,26 +221,20 @@ fn relative_path(from: &Path, to: &Path) -> Option<PathBuf> {
 fn consensus_cargo_toml(
     package_name: &str,
     explorer_path: &str,
+    format_path: &str,
     sim_path: &str,
-    rt_path: &str,
 ) -> String {
     format!(
-        r#"# License notice: path dependencies on ledger-explorer and ledger-sim
-# link AGPL-3.0-or-later engine code. Building this scaffold creates an
-# AGPL-covered binary. To keep your SUT Apache-2.0, put its logic behind the
-# ldgr-rt IPC boundary (ldgr_rt::run_named over rt-server) and use this
-# direct engine link only for in-workspace exploration.
-[package]
+        r#"[package]
 name = "{package_name}"
 version = "0.1.0"
 edition = "2024"
-description = "Scaffolded ledger consensus example (AGPL engine link; see notice above)"
+description = "Scaffolded ledger consensus example"
 
 [dependencies]
 ledger-explorer = {{ path = "{explorer_path}" }}
+ledger-format = {{ path = "{format_path}" }}
 ledger-sim = {{ path = "{sim_path}" }}
-# Apache-2.0 IPC facade for SUT logic that must stay non-AGPL.
-ldgr-rt = {{ path = "{rt_path}" }}
 
 [workspace]
 "#
@@ -268,12 +247,8 @@ fn consensus_readme(package_name: &str) -> String {
 
 Scaffolded by `ledger scaffold consensus`.
 
-License notice: this scaffold links the AGPL-3.0-or-later engine crates
-(`ledger-sim`, `ledger-explorer`) by path. Building it creates an AGPL-covered
-binary. There is no silent AGPL linkage: if you need an Apache-2.0 result,
-keep your system under test behind the `ldgr-rt` IPC boundary
-(`ldgr_rt::run_named` over `rt-server`, Apache-2.0) and use this direct engine
-link only for in-workspace exploration and search.
+Links `ledger-sim` and `ledger-explorer` by path for deterministic simulation
+and exploration.
 "#
     )
 }
@@ -283,76 +258,37 @@ mod tests {
     use super::{CONSENSUS_MAIN, KV_MAIN, TWO_PC_MAIN, consensus_cargo_toml, consensus_readme};
 
     #[test]
-    fn templates_under_100_lines() {
-        assert!(
-            CONSENSUS_MAIN.lines().count() < 100,
-            "consensus template must be <100 lines"
-        );
-        assert!(
-            KV_MAIN.lines().count() < 100,
-            "kv template must be <100 lines"
-        );
-        assert!(
-            TWO_PC_MAIN.lines().count() < 100,
-            "2pc template must be <100 lines"
-        );
-    }
-
-    #[test]
-    fn consensus_template_calls_mini_raft() {
-        assert!(
-            CONSENSUS_MAIN.contains("mini_raft"),
-            "consensus template must contain mini_raft marker"
-        );
-    }
-
-    #[test]
-    fn kv_template_calls_mini_kv() {
-        assert!(
-            KV_MAIN.contains("MiniKvWorkload"),
-            "kv template must contain MiniKvWorkload"
-        );
-    }
-
-    #[test]
-    fn two_pc_template_calls_two_pc() {
-        assert!(
-            TWO_PC_MAIN.contains("TwoPhaseCommitWorkload"),
-            "2pc template must contain TwoPhaseCommitWorkload"
-        );
-    }
-
-    #[test]
-    fn templates_carry_agpl_notice_and_ipc_preference() {
+    fn templates_have_no_agpl_or_ldgr_rt_references() {
         for main in [CONSENSUS_MAIN, KV_MAIN, TWO_PC_MAIN] {
             assert!(
-                main.contains("AGPL"),
-                "generated mains must warn about AGPL linkage"
-            );
-            assert!(
-                main.contains("ldgr-rt") && main.contains("IPC"),
-                "generated mains must prefer the ldgr-rt IPC boundary"
+                !main.contains("AGPL") && !main.contains("ldgr-rt") && !main.contains("IPC"),
+                "generated mains must not carry AGPL/ldgr-rt/IPC notices"
             );
         }
-        let cargo =
-            consensus_cargo_toml("demo", "../ledger-explorer", "../ledger-sim", "../ldgr-rt");
-        assert!(cargo.contains("AGPL"), "Cargo must warn about AGPL linkage");
+        let cargo = consensus_cargo_toml(
+            "demo",
+            "../ledger-explorer",
+            "../ledger-format",
+            "../ledger-sim",
+        );
         assert!(
-            cargo.contains("ldgr-rt"),
-            "Cargo must wire the Apache IPC facade"
+            cargo.contains("ledger-explorer")
+                && cargo.contains("ledger-format")
+                && cargo.contains("ledger-sim"),
+            "Cargo must depend on ledger-explorer, ledger-format, and ledger-sim"
+        );
+        assert!(
+            !cargo.contains("AGPL") && !cargo.contains("ldgr-rt") && !cargo.contains("IPC"),
+            "Cargo must not carry AGPL/ldgr-rt/IPC references"
         );
         let readme = consensus_readme("demo");
         assert!(
-            readme.contains("AGPL"),
-            "README must warn about AGPL linkage"
-        );
-        assert!(
-            readme.contains("ldgr_rt::run_named"),
-            "README must prefer IPC wiring"
-        );
-        assert!(
-            readme.contains("no silent AGPL linkage"),
-            "README must state there is no silent linkage"
+            !readme.contains("AGPL")
+                && !readme.contains("ldgr-rt")
+                && !readme.contains("ldgr_rt")
+                && !readme.contains("rt-server")
+                && !readme.contains("IPC"),
+            "README must not carry AGPL/ldgr-rt/IPC references"
         );
     }
 }

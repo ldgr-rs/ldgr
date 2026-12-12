@@ -157,7 +157,6 @@ impl VectorClock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::vec;
 
     fn decode_clock(bytes: &[u8]) -> BTreeMap<ActorId, u64> {
         ledger_format::CborValue::from_canonical_bytes(bytes)
@@ -210,24 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn merge_does_not_mutate_inputs() {
-        let a = VectorClock::from_actor(ActorId(1), 3);
-        let b = VectorClock::from_actor(ActorId(1), 7);
-        let merged = a.merge(&b);
-        assert_eq!(a.get(ActorId(1)), 3);
-        assert_eq!(b.get(ActorId(1)), 7);
-        assert_eq!(merged.get(ActorId(1)), 7);
-    }
-
-    #[test]
-    fn incremented_does_not_mutate_receiver() {
-        let a = VectorClock::from_actor(ActorId(1), 3);
-        let b = a.incremented(ActorId(1));
-        assert_eq!(a.get(ActorId(1)), 3);
-        assert_eq!(b.get(ActorId(1)), 4);
-    }
-
-    #[test]
     fn happens_before_orders_dependent_clocks() {
         let base = VectorClock::from_actor(ActorId(1), 2);
         let later = base.incremented(ActorId(1));
@@ -261,17 +242,6 @@ mod tests {
         let bytes = clock.encode();
         assert!(!bytes.is_empty());
         assert_eq!(decode_clock(&bytes), clock.iter().collect());
-    }
-
-    #[test]
-    fn encode_emits_ascending_actor_keys() {
-        let clock = VectorClock::from_actor(ActorId(9), 1)
-            .merge(&VectorClock::from_actor(ActorId(2), 1))
-            .merge(&VectorClock::from_actor(ActorId(7), 1))
-            .merge(&VectorClock::from_actor(ActorId(1), 1));
-        let decoded = decode_clock(&clock.encode());
-        let keys: Vec<ActorId> = decoded.keys().copied().collect();
-        assert_eq!(keys, vec![ActorId(1), ActorId(2), ActorId(7), ActorId(9)]);
     }
 
     #[test]

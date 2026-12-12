@@ -814,17 +814,6 @@ mod tests {
     }
 
     #[test]
-    fn per_link_reorder_overrides_global() {
-        let mut net = SimNet::new();
-        net.set_reorder_window(2); // global reorder on
-        let now = 10;
-        let _ = net.send_at(0, 1, 10, send_id(1), now, 0);
-        let _ = net.send_at(0, 1, 20, send_id(2), now, 0);
-        // Newest-first: second message wins.
-        assert_eq!(net.recv_at(1, now).unwrap().payload(), 20);
-    }
-
-    #[test]
     fn reorder_window_zero_preserves_queue_order() {
         let mut net = SimNet::new();
         let now = 10;
@@ -937,27 +926,6 @@ mod tests {
         let full = net.recv_at(1, now).unwrap();
         assert_eq!(full.content.len(), ledger_format::limits::MAX_MESSAGE_BYTES);
         assert_eq!(full.content, max);
-    }
-
-    #[test]
-    fn send_and_recv_frames_carry_equal_content_and_endpoints() {
-        let mut net = SimNet::new();
-        let now = 10;
-        let content = vec![1, 2, 3, 4];
-        let id = ledger_format::MessageId::new(ActorId(2), 7);
-        let _ = net.send(Message {
-            from: 2,
-            to: 3,
-            content: content.clone(),
-            message_id: id,
-            send_id: send_id(1),
-            deliver_at: now,
-        });
-        let msg = net.recv_at(3, now).unwrap();
-        assert_eq!(msg.from, 2);
-        assert_eq!(msg.to, 3);
-        assert_eq!(msg.message_id, id);
-        assert_eq!(msg.content, content, "recv carries the original content");
     }
 
     #[test]

@@ -1,12 +1,13 @@
 ldgr
-Copyright 2026 the ldgr maintainers
+Copyright (c) 2026 ldgr contributors
 
-This product includes software developed as part of the ldgr project.
+This product includes software developed as part of the ldgr project,
+licensed under the BSD-3-Clause License (see LICENSE).
 
 The name "ldgr" and the project branding are trademarks of the ldgr
 maintainers. You may use them to refer to the project itself; you may not
 use them to name, endorse, or promote derived or unrelated products without
 prior written permission. This notice does not restrict any right granted
-by the licenses covering this repository's code.
+by the BSD-3-Clause License covering this repository's code.
 
 Inquiries: open an issue at https://github.com/ldgr-rs/ldgr

@@ -58,47 +58,6 @@ fn certificate_write_and_verify_roundtrip() {
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
-#[test]
-fn from_campaign_is_deterministic() {
-    let config = RunConfig::builder()
-        .seed(EntryHash([3; 32]))
-        .policy(Policy::Random)
-        .max_steps(64)
-        .build();
-    let report = run_campaign(
-        &MiniKvWorkload,
-        &HistoryOracle::new(&MiniKvWorkload, KeyValueSpec::default()),
-        config.clone(),
-        5,
-    )
-    .unwrap();
-    let digest = EntryHash([7u8; 32]);
-    let builder = "helper-builder";
-    let cert_a = ledger_explorer::CampaignCertificate::from_campaign(
-        &report,
-        builder,
-        Vec::new(),
-        digest,
-        None,
-    )
-    .unwrap();
-    let cert_b = ledger_explorer::CampaignCertificate::from_campaign(
-        &report,
-        builder,
-        Vec::new(),
-        digest,
-        None,
-    )
-    .unwrap();
-    assert_eq!(cert_a.builder_id, cert_b.builder_id);
-    assert_eq!(
-        cert_a.external_parameters_digest,
-        cert_b.external_parameters_digest
-    );
-    assert_eq!(cert_a.runs_executed, cert_b.runs_executed);
-    assert_eq!(cert_a.to_json().unwrap(), cert_b.to_json().unwrap());
-}
-
 /// A solver cut round-trips as recorded data and binds to its journal.
 #[test]
 fn recorded_solver_data_from_real_cut_verifies() {

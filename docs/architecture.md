@@ -9,28 +9,29 @@ direction is the dependency direction.
 
 ```text
 ledger-format -> ledger-journal -> ledger-sim -> ledger-explorer -> ledger-cli
-       |               |               |                  |
-       |               |               |                  +-> ledger-worker
-       |               |               +-> ledger-faultspec, ledger-flow, ledger-adapters
-       +-> ledger-lint, ldgr-rt, wasm-guest, xtask
+       |               |                                ^                ^
+       +-> ledger-faultspec ----------------------------+                |
+                       +-> ledger-adapters ------------------------------+
+
+Standalone packages (no internal crate deps): ledger-lint, wasm-guest, xtask
 ```
 
-A second view shows how a system under test connects:
+A second view shows how a workload connects:
 
 ```text
- your SUT --> ldgr-rt (Apache facade) --> effects boundary
-   wasm guest ------------------------------'      |
-                                                 v
-        faultspec (scenarios) --> ledger-sim (simulated world)
-                                       | journals effects
-                                       v
-                             ledger-journal (causal DAG)
-                                       | evidence
-                                       v
-               ledger-explorer (search, LDFI, minimizer, certificates)
+ Rust workload / Wasm guest --> effects boundary
+                                      |
+                                      v
+     faultspec (scenarios) --> ledger-sim (simulated world)
+                                    | journals effects
+                                    v
+                          ledger-journal (causal DAG)
+                                    | evidence
+                                    v
+            ledger-explorer (search, LDFI, minimizer, certificates)
 
- ledger-cli ties it together; ledger-worker runs campaigns over UDS or gRPC;
- ledger-adapters turns OpenTelemetry spans into journal envelopes.
+ ledger-cli ties it together; ledger-adapters turns OpenTelemetry spans into
+ journal envelopes.
 ```
 
 | Crate | Role in one line |
@@ -40,22 +41,17 @@ A second view shows how a system under test connects:
 | `ledger-sim` | Effects boundary, scheduler, virtual time, SimNet, SimFs, and backends |
 | `ledger-explorer` | Search, LDFI, minimization, and certificates |
 | `ledger-cli` | The `ledger` binary that wires the crates together |
-| `ledger-worker` | Queue draining, task execution, and artifact publication |
 | `ledger-faultspec` | Failure-spec DSL, its parser, and scenario library |
-| `ledger-flow` | Step logging over the journal for durable execution |
 | `ledger-adapters` | OTel span ingest into journal envelopes |
-| `ldgr-rt` | Porting facade for systems under test and the IPC boundary |
-| `rt-server` | AGPL runtime engine server backing SUT IPC transports |
 | `ledger-lint` | Static check that simulation paths avoid ambient APIs |
 | `wasm-guest` | Deterministic `wasm32-wasip1` guest example |
-| `xtask` | Workspace automation: license boundary and environment doctor |
+| `xtask` | Workspace automation: license check and environment doctor |
 
 `ledger-cli` is the composition root. Use explicit `-p` or `--workspace`
 flags for checks. Do not infer workspace state from a bare `cargo test`.
 
-The license split follows the same layers: contracts and codecs are
-MIT OR Apache-2.0, the engine is AGPL-3.0-or-later, and tooling is
-Apache-2.0. See the license table in the README.
+All workspace crates are licensed under `BSD-3-Clause`. See the
+[README](../README.md#license) and [LICENSE](../LICENSE).
 
 ## The determinism contract
 
@@ -72,7 +68,7 @@ As a user, you follow five rules inside simulation code:
 4. Use `SimFs`. Never touch the raw filesystem.
 5. Use `SimNet`. Never touch raw sockets.
 
-Host-side code - the CLI, the worker, adapters, and explicit sentinels - may
+Host-side code - the CLI, adapters, and explicit sentinels - may
 use host facilities at a clear boundary. That code stays out of the
 simulation path.
 

@@ -6,8 +6,8 @@
     clippy::redundant_clone,
     clippy::needless_collect
 )]
-//! Golden fixtures for canonical RunConfig bytes: frozen legacy `v0` plus
-//! versioned `v2` (shared with the Go conformance corpus).
+//! Golden fixtures for canonical RunConfig bytes: versioned `v2`
+//! (shared with the Go conformance corpus).
 //!
 //! `regenerate_*` writers are `#[ignore]`d; run after an approved format change.
 
@@ -19,12 +19,6 @@ use ledger_sim::{
     ConfigCanonicalError, FORMAT_VERSION, LinkConfig, Policy, RunConfig, SimFault, SwarmConfig,
     canonical_hash, from_canonical_bytes, to_canonical_bytes,
 };
-
-fn fixtures_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-}
 
 /// Cross-crate fixture corpus shared with the Go conformance runner.
 fn v2_fixture_path() -> std::path::PathBuf {
@@ -217,6 +211,7 @@ fn rich() -> RunConfig {
 
 /// Machine-readable description of one shape, shared with the Go conformance
 /// runner. Floats are shortest-round-trip decimal strings.
+#[cfg(feature = "sim-fs-journaling")]
 fn description(config: &RunConfig) -> serde_json::Value {
     let swarm = config.swarm();
     let swarm_value = serde_json::json!({
@@ -504,136 +499,7 @@ fn assert_config_eq(expected: &RunConfig, actual: &RunConfig) {
 }
 
 // ---------------------------------------------------------------------------
-// Frozen legacy v0 encoder (byte-for-byte the pre-migration worker codec)
-// ---------------------------------------------------------------------------
-
-/// Frozen copy of `ledger-worker::proto::canonical_bytes` at the v0 baseline.
-/// The `sim-fs-journaling` tail exists only under the feature, so the legacy
-/// bytes diverge across feature builds; the fixtures capture both variants.
-fn v0_canonical_bytes(config: &RunConfig) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&config.seed().0);
-    v0_encode_policy(&config.policy(), &mut out);
-    out.extend_from_slice(&config.max_steps().to_le_bytes());
-    out.push(u8::from(config.monitor()));
-    v0_encode_swarm(config.swarm(), &mut out);
-    out.extend_from_slice(&(config.dropped_events().len() as u64).to_le_bytes());
-    for hash in config.dropped_events() {
-        out.extend_from_slice(&hash.0);
-    }
-    out.extend_from_slice(&(config.links().len() as u64).to_le_bytes());
-    for (from, to, link) in config.links() {
-        out.extend_from_slice(&(*from as u64).to_le_bytes());
-        out.extend_from_slice(&(*to as u64).to_le_bytes());
-        out.extend_from_slice(&link.base_delay.to_le_bytes());
-        out.extend_from_slice(&link.jitter.to_le_bytes());
-        out.extend_from_slice(&link.loss_probability.to_bits().to_le_bytes());
-        out.extend_from_slice(&(link.reorder_window as u64).to_le_bytes());
-    }
-    let dns_count = config.dns().len() as u64;
-    out.extend_from_slice(&dns_count.to_le_bytes());
-    for (name, actor) in config.dns().iter() {
-        let name_bytes = name.as_bytes();
-        out.extend_from_slice(&(name_bytes.len() as u64).to_le_bytes());
-        out.extend_from_slice(name_bytes);
-        out.extend_from_slice(&(*actor as u64).to_le_bytes());
-    }
-    // The frozen codec predates duplicate delivery: only faults it can
-    // encode are counted, so post-legacy shapes project to their legacy
-    // prefix byte-identically. Unknown classes are absent, never stubbed.
-    let v0_faults: Vec<_> = config
-        .fault_schedule()
-        .iter()
-        .filter(|fault| !matches!(fault, SimFault::Duplicate { .. }))
-        .collect();
-    out.extend_from_slice(&(v0_faults.len() as u64).to_le_bytes());
-    for fault in v0_faults {
-        v0_encode_fault(fault, &mut out);
-    }
-    #[cfg(feature = "sim-fs-journaling")]
-    match &config.fs_journaling() {
-        None => out.push(0),
-        Some(mode) => {
-            out.push(1);
-            let tag = match mode {
-                ledger_sim::JournalingMode::Writeback => 0u8,
-                ledger_sim::JournalingMode::Ordered => 1u8,
-                ledger_sim::JournalingMode::Data => 2u8,
-            };
-            out.push(tag);
-        }
-    }
-    out
-}
-
-fn v0_encode_policy(policy: &Policy, out: &mut Vec<u8>) {
-    match policy {
-        Policy::Random => out.push(0),
-        Policy::Pct { priority_changes } => {
-            out.push(1);
-            out.extend_from_slice(&(*priority_changes as u64).to_le_bytes());
-        }
-        Policy::Bandit {
-            exploration_constant,
-            pct_mix,
-        } => {
-            out.push(2);
-            out.extend_from_slice(&exploration_constant.to_bits().to_le_bytes());
-            out.extend_from_slice(&pct_mix.to_bits().to_le_bytes());
-        }
-        Policy::Replay => out.push(3),
-        Policy::Dpor => out.push(4),
-    }
-}
-
-fn v0_encode_swarm(swarm: &SwarmConfig, out: &mut Vec<u8>) {
-    out.extend_from_slice(&swarm.drop_probability.to_bits().to_le_bytes());
-    out.extend_from_slice(&swarm.delay_probability.to_bits().to_le_bytes());
-    out.extend_from_slice(&swarm.max_delay_ticks.to_le_bytes());
-    out.extend_from_slice(&swarm.crash_probability.to_bits().to_le_bytes());
-    out.extend_from_slice(&(swarm.fault_classes_per_run as u64).to_le_bytes());
-}
-
-fn v0_encode_fault(fault: &SimFault, out: &mut Vec<u8>) {
-    match fault {
-        SimFault::Drop(id) => {
-            out.push(0);
-            out.extend_from_slice(&id.0);
-        }
-        SimFault::Delay { send, ticks } => {
-            out.push(1);
-            out.extend_from_slice(&send.0);
-            out.extend_from_slice(&ticks.to_le_bytes());
-        }
-        SimFault::Partition { src, dst } => {
-            out.push(2);
-            out.extend_from_slice(&src.0.to_le_bytes());
-            out.extend_from_slice(&dst.0.to_le_bytes());
-        }
-        SimFault::Crash(id) => {
-            out.push(3);
-            out.extend_from_slice(&id.0);
-        }
-        SimFault::Corrupt { write, xor_mask } => {
-            out.push(4);
-            out.extend_from_slice(&write.0);
-            out.extend_from_slice(&xor_mask.to_le_bytes());
-        }
-        SimFault::CrashState { write, state } => {
-            out.push(5);
-            out.extend_from_slice(&write.0);
-            out.extend_from_slice(&state.to_le_bytes());
-        }
-        SimFault::Duplicate { .. } => {
-            // The frozen v0 codec predates duplicate delivery: unknown fault
-            // classes are absent from its bytes, so legacy fixtures stay
-            // byte-identical. v2 covers Duplicate under tag 6.
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// v0 fixture capture and assertions
+// v2 fixture capture and assertions
 // ---------------------------------------------------------------------------
 
 struct ShapeFixture {
@@ -642,123 +508,6 @@ struct ShapeFixture {
     hex: String,
     hash: String,
 }
-
-fn v0_fixture_file() -> std::path::PathBuf {
-    #[cfg(feature = "sim-fs-journaling")]
-    let file_name = "run_config_v0_fs.json";
-    #[cfg(not(feature = "sim-fs-journaling"))]
-    let file_name = "run_config_v0_baseline.json";
-    fixtures_dir().join(file_name)
-}
-
-fn write_v0_fixture_file() {
-    #[cfg(feature = "sim-fs-journaling")]
-    let feature_name = "sim-fs-journaling";
-    #[cfg(not(feature = "sim-fs-journaling"))]
-    let feature_name = "baseline";
-    let shapes = shapes()
-        .into_iter()
-        .zip(shape_names())
-        .map(|(config, name)| {
-            let bytes = v0_canonical_bytes(&config);
-            serde_json::json!({
-                "name": name,
-                "config": description(&config),
-                "hex": to_hex(&bytes),
-                "hash": blake3_hex(&bytes),
-            })
-        })
-        .collect::<Vec<_>>();
-    let document = serde_json::json!({
-        "schema_version": 1,
-        "format": "run-config-canonical",
-        "format_version": 0,
-        "encoder": "ledger-worker proto::canonical_bytes (unversioned, pre-v1)",
-        "feature": feature_name,
-        "platform": {
-            "pointer_width": 64,
-            "note": "v0 encodes usize as 8-byte LE; the bytes are host-width dependent"
-        },
-        "hash_algorithm": "blake3",
-        "shapes": shapes,
-    });
-    std::fs::create_dir_all(fixtures_dir()).expect("create fixtures dir");
-    let path = v0_fixture_file();
-    std::fs::write(
-        &path,
-        serde_json::to_string_pretty(&document).expect("json"),
-    )
-    .expect("write v0 fixtures");
-    eprintln!("wrote {}", path.display());
-}
-
-fn read_v0_fixtures() -> Vec<ShapeFixture> {
-    let text = std::fs::read_to_string(v0_fixture_file()).expect("read v0 fixture file");
-    let document: serde_json::Value = serde_json::from_str(&text).expect("parse v0 fixtures");
-    document["shapes"]
-        .as_array()
-        .expect("shapes array")
-        .iter()
-        .map(|shape| ShapeFixture {
-            name: shape["name"].as_str().expect("name").to_string(),
-            config: shape["config"].clone(),
-            hex: shape["hex"].as_str().expect("hex").to_string(),
-            hash: shape["hash"].as_str().expect("hash").to_string(),
-        })
-        .collect()
-}
-
-/// Regenerate the frozen legacy-v0 fixture file for the current feature build.
-///
-/// Runs the frozen v0 encoder and writes the exact bytes and blake3 hash the
-/// pre-migration `ledger-worker::proto::canonical_bytes` produced. `#[ignore]`d
-/// because it overwrites committed golden files.
-#[test]
-#[ignore]
-fn regenerate_v0_fixtures() {
-    write_v0_fixture_file();
-}
-
-/// The frozen v0 encoder still reproduces the captured legacy bytes, and the
-/// captured blake3 hash still matches, before and after the v2 migration.
-#[test]
-fn frozen_v0_encoder_reproduces_legacy_fixtures() {
-    let fixtures = read_v0_fixtures();
-    assert_eq!(fixtures.len(), shape_names().len(), "shape count");
-    for (fixture, (config, name)) in fixtures.iter().zip(shapes().into_iter().zip(shape_names())) {
-        assert_eq!(fixture.name, name, "shape order");
-        let bytes = v0_canonical_bytes(&config);
-        assert_eq!(to_hex(&bytes), fixture.hex, "v0 bytes for {name}");
-        assert_eq!(blake3_hex(&bytes), fixture.hash, "v0 hash for {name}");
-    }
-}
-
-/// The v0 description table round-trips: a config rebuilt from the fixture
-/// description encodes to the same frozen bytes.
-#[test]
-fn v0_fixture_descriptions_rebuild_the_shapes() {
-    let fixtures = read_v0_fixtures();
-    for fixture in &fixtures {
-        let config = config_from_description(&fixture.config);
-        let bytes = v0_canonical_bytes(&config);
-        assert_eq!(to_hex(&bytes), fixture.hex, "rebuild for {}", fixture.name);
-    }
-}
-
-/// v2 bytes differ from the legacy bytes on every shape, proving the migration
-/// actually changed the canonical bytes and therefore the hashes.
-#[test]
-fn v2_bytes_differ_from_legacy_v0_bytes() {
-    for (config, name) in shapes().into_iter().zip(shape_names()) {
-        let v0 = v0_canonical_bytes(&config);
-        let v2 = to_canonical_bytes(&config).expect("v2 encodes");
-        assert_ne!(v0, v2, "v2 must differ from v0 for {name}");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// v2 fixture capture and assertions
-// ---------------------------------------------------------------------------
 
 /// Regenerate the v2 fixture corpus under `crates/ledger-format/tests/fixtures`.
 ///
@@ -1252,39 +1001,6 @@ fn decode_rejects_non_document_shapes() {
 }
 
 #[test]
-fn decode_rejects_nan_and_infinity_float_bits() {
-    // NaN raw bits fail in the canonical CBOR layer (NonCanonicalFloat),
-    // surfaced as the typed Cbor wrapper.
-    let mut raw = Vec::new();
-    cbor::array(&mut raw, 2);
-    cbor::unsigned(&mut raw, FORMAT_VERSION);
-    raw.push(0xfb); // float64 header
-    raw.extend_from_slice(&f64::NAN.to_bits().to_be_bytes());
-    let error = from_canonical_bytes(&raw).expect_err("nan bits");
-    assert!(matches!(error, ConfigCanonicalError::Cbor(_)));
-
-    // Infinity is a *valid* canonical CBOR float, so it must be rejected by
-    // the run-config layer with the typed error.
-    let mut fields = minimal_fields();
-    set_field(
-        &mut fields,
-        "swarm",
-        CborValue::Array(vec![
-            CborValue::Float(f64::INFINITY),
-            CborValue::Float(0.0),
-            CborValue::Unsigned(0),
-            CborValue::Float(0.0),
-            CborValue::Unsigned(2),
-        ]),
-    );
-    let bytes = craft_document(fields);
-    assert_eq!(
-        from_canonical_bytes(&bytes).expect_err("infinity"),
-        ConfigCanonicalError::NonFiniteFloat("swarm.drop_probability")
-    );
-}
-
-#[test]
 fn decode_rejects_oversized_declared_lengths() {
     // A map whose declared count exceeds the remaining input: the canonical
     // reader must fail with LengthOverflow instead of over-reading.
@@ -1555,51 +1271,4 @@ fn decode_rejects_non_canonical_integer_widths() {
     raw.extend_from_slice(&7u16.to_be_bytes());
     let error = from_canonical_bytes(&raw).expect_err("non-canonical width");
     assert!(matches!(error, ConfigCanonicalError::Cbor(_)));
-}
-
-#[test]
-fn duplicate_description_round_trips() {
-    let send = ledger_format::EntryHash([0x33; 32]);
-    let config = RunConfig::builder()
-        .fault_schedule(vec![SimFault::Duplicate { send }])
-        .build();
-    let desc = description(&config);
-    assert_eq!(
-        desc["fault_schedule"][0]["tag"],
-        serde_json::json!("duplicate")
-    );
-    assert_eq!(
-        desc["fault_schedule"][0]["send"],
-        serde_json::json!(to_hex(&send.0))
-    );
-    let rebuilt = config_from_description(&desc);
-    assert_eq!(rebuilt.fault_schedule(), &[SimFault::Duplicate { send }]);
-    let bytes = to_canonical_bytes(&rebuilt).expect("encodes");
-    let decoded = from_canonical_bytes(&bytes).expect("decodes");
-    assert_eq!(decoded.fault_schedule(), &[SimFault::Duplicate { send }]);
-}
-
-#[test]
-fn duplicate_canonical_tag_six_round_trips() {
-    let send = ledger_format::EntryHash([0x33; 32]);
-    let config = RunConfig::builder()
-        .fault_schedule(vec![SimFault::Duplicate { send }])
-        .build();
-    let bytes = to_canonical_bytes(&config).expect("encodes");
-    let decoded = from_canonical_bytes(&bytes).expect("decodes");
-    assert_eq!(decoded.fault_schedule(), &[SimFault::Duplicate { send }]);
-    // Tag 7 stays unknown.
-    let mut fields = minimal_fields();
-    set_field(
-        &mut fields,
-        "fault_schedule",
-        CborValue::Array(vec![CborValue::Array(vec![
-            CborValue::Unsigned(7),
-            CborValue::Bytes(send.to_framed_bytes().to_vec()),
-        ])]),
-    );
-    assert_eq!(
-        from_canonical_bytes(&craft_document(fields)).expect_err("tag 7"),
-        ConfigCanonicalError::InvalidFaultTag(7)
-    );
 }

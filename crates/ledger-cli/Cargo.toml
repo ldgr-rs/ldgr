@@ -3,7 +3,7 @@ name = "ledger-cli"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "Apache-2.0"
+license.workspace = true
 description = "Command-line interface for the Ledger deterministic simulation testing platform"
 
 [[bin]]
@@ -20,7 +20,6 @@ ledger-format = { path = "../ledger-format" }
 ledger-journal = { path = "../ledger-journal" }
 ledger-sim = { path = "../ledger-sim" }
 ledger-explorer = { path = "../ledger-explorer" }
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true

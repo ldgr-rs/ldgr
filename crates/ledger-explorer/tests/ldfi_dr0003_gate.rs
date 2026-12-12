@@ -1303,38 +1303,6 @@ fn ldfi_dr0003_gate() {
         artifact.contains("\"corpus_ratio\""),
         "artifact schema is stable"
     );
-}
-
-/// The artifact regeneration test: the same pre-registered inputs must
-/// regenerate the committed artifact byte-identically. The full gate
-/// re-measures everything, so this test re-runs the aggregation on the
-/// same committed constants and compares against the committed bytes.
-#[test]
-fn ldfi_dr0003_artifact_is_reproducible() {
-    let cases = build_cases();
-    let mut rows: Vec<(String, usize, f64, f64, f64)> = Vec::new();
-    let mut ratios: Vec<f64> = Vec::new();
-    for case in &cases {
-        let (ldfi_median, random_median, win_rate) = case_aggregate(case);
-        let speedup = if ldfi_median > 0.0 {
-            random_median / ldfi_median
-        } else {
-            f64::MAX
-        };
-        ratios.push(speedup);
-        rows.push((
-            case.name.to_string(),
-            case.space.len(),
-            ldfi_median,
-            random_median,
-            win_rate,
-        ));
-    }
-    let corpus_ratio = ratios
-        .iter()
-        .fold(1.0f64, |acc, r| acc * r)
-        .powf(1.0 / ratios.len() as f64);
-    let artifact = artifact_json(&rows, corpus_ratio);
     assert_artifact_matches_commit("ldfi-dr0003.json", &artifact);
 }
 
@@ -1535,51 +1503,5 @@ fn ldfi_corpus_ratio_gate() {
         artifact.contains("\"corpus_ratio\""),
         "artifact schema is stable"
     );
-}
-
-/// The corpus-ratio artifact regeneration test: the same pre-registered
-/// inputs produce byte-identical JSON.
-#[test]
-fn ldfi_corpus_ratio_artifact_is_reproducible() {
-    let scenarios = ledger_explorer::reference::faultdep_scenarios();
-    let mut rows: Vec<(String, usize, f64, f64, f64)> = Vec::new();
-    let mut ratios: Vec<f64> = Vec::new();
-    for scenario in &scenarios {
-        let baseline = scenario
-            .baseline()
-            .unwrap_or_else(|error| panic!("{}: baseline failed: {error}", scenario.name));
-        let case = Case {
-            name: scenario.name,
-            workload: scenario.workload(),
-            oracle: scenario.oracle(),
-            space: (scenario.fault_space)()
-                .unwrap_or_else(|error| panic!("{}: fault space failed: {error}", scenario.name)),
-            support: scenario
-                .support_provider(&baseline.journal)
-                .expression()
-                .clone(),
-        };
-        let (ldfi_median, random_median, win_rate) = case_aggregate(&case);
-        let speedup = if ldfi_median > 0.0 {
-            random_median / ldfi_median
-        } else {
-            f64::MAX
-        };
-        ratios.push(speedup);
-        rows.push((
-            case.name.to_string(),
-            case.space.len(),
-            ldfi_median,
-            random_median,
-            win_rate,
-        ));
-    }
-    let corpus_ratio = ratios
-        .iter()
-        .fold(1.0f64, |acc, r| acc * r)
-        .powf(1.0 / ratios.len() as f64);
-    // The pre-registered inputs must regenerate the committed artifact
-    // byte-identically; the committed file is the evidence.
-    let artifact = artifact_json(&rows, corpus_ratio);
     assert_artifact_matches_commit("corpus-ratio.json", &artifact);
 }

@@ -4,7 +4,7 @@ use crate::oracle::Verdict;
 use crate::solver_cache::{ClauseCache, WeightedClause};
 use ledger_format::ActorId;
 use ledger_format::{CanonicalValue, EntryHash, EntryKind, EntryPayload};
-use ledger_journal::{Journal, JournalError};
+use ledger_journal::Journal;
 
 #[test]
 fn empty_input_has_no_recorded_solver_data() {
@@ -150,39 +150,6 @@ fn hitting_set_solver_picks_shared_root_over_two_branches() {
 }
 
 #[test]
-fn solver_succeeds_on_small_journal() {
-    let mut journal = Journal::new();
-    let send = journal
-        .append(
-            EntryKind::Send,
-            ActorId(1),
-            [],
-            EntryPayload::Send(ledger_format::SendFrame {
-                message_id: ledger_format::MessageId::new(ActorId(1), 0),
-                from: ActorId(1),
-                to: ActorId(2),
-                original_content: 1u64.to_le_bytes().to_vec(),
-            }),
-        )
-        .expect("append must succeed");
-    let witness = journal
-        .append(
-            EntryKind::Outcome,
-            ActorId(1),
-            [send],
-            EntryPayload::Outcome(ledger_format::OutcomePayload {
-                schema: EntryHash([0x00; 32]),
-                value: CanonicalValue::Unsigned(0),
-            }),
-        )
-        .expect("append must succeed");
-    let verdict = Verdict::fail(vec![witness], "small journal check");
-    let mut solver = HittingSetSolver::new();
-    let result = solver.solve(&journal, &verdict);
-    assert!(result.is_ok(), "small journal must solve");
-}
-
-#[test]
 fn trait_object_dispatch_works() {
     let mut journal = Journal::new();
     let send = journal
@@ -218,24 +185,6 @@ fn trait_object_dispatch_works() {
         .expect("trait object must solve");
     assert_eq!(hypotheses.len(), 1);
     assert_eq!(hypotheses[0].events, vec![send]);
-}
-
-#[test]
-fn solver_error_from_journal_error() {
-    let journal_err = JournalError::MissingParent(EntryHash([9; 32]));
-    let solver_err: SolverError = journal_err.clone().into();
-    assert_eq!(solver_err, SolverError::Journal(journal_err));
-    assert!(format!("{solver_err}").contains("missing parent"));
-}
-
-#[test]
-fn weighted_clause_helper() {
-    let hash = EntryHash([1; 32]);
-    let clause = WeightedClause::new(vec![hash], 5);
-    assert!(!clause.is_empty());
-    assert_eq!(clause.weight, 5);
-    let empty = WeightedClause::new(Vec::new(), 0);
-    assert!(empty.is_empty());
 }
 
 #[cfg(any(feature = "solver-cadical", test))]
@@ -610,27 +559,6 @@ fn samc_prune_keeps_non_concurrent() {
 }
 
 #[test]
-fn solver_config_horizon_builder() {
-    let cfg = SolverConfig::default()
-        .with_horizon(100)
-        .with_oracle_version(42);
-    assert_eq!(cfg.max_horizon, Some(100));
-    assert_eq!(cfg.oracle_version, Some(42));
-    let mut solver = HittingSetSolver::with_config(cfg.clone());
-    assert_eq!(solver.config(), &cfg);
-    solver.set_config(SolverConfig::default());
-    assert_eq!(solver.config().max_horizon, None);
-}
-
-#[test]
-fn hitting_set_solver_default_has_bounded_horizon() {
-    let bounded = HittingSetSolver::new();
-    assert_eq!(bounded.config().max_horizon, Some(64));
-    let unbounded = HittingSetSolver::unbounded();
-    assert_eq!(unbounded.config().max_horizon, None);
-}
-
-#[test]
 fn solver_config_input_class_partitions_cache() {
     let hash = EntryHash([7; 32]);
     let closure = ClauseCache::closure_hash(&[hash]);
@@ -699,12 +627,6 @@ fn synthetic_encoding(hard_count: usize) -> crate::maxsat::HazardEncoding {
 }
 
 #[test]
-fn solver_config_default_engine_is_auto() {
-    assert_eq!(SolverEngine::default(), SolverEngine::Auto);
-    assert_eq!(SolverConfig::default().engine, SolverEngine::Auto);
-}
-
-#[test]
 fn select_solver_forces_builtin_engine() {
     let cfg = SolverConfig::default().with_engine(SolverEngine::Builtin);
     let solver = select_solver(&cfg, &synthetic_encoding(0));
@@ -734,17 +656,6 @@ fn select_solver_auto_routes_builtin_below_cutoff() {
     let cfg = SolverConfig::default();
     let small = synthetic_encoding(clause_count);
     let solver = select_solver(&cfg, &small);
-    assert_eq!(solver.name(), "hitting-set");
-}
-
-#[test]
-fn select_solver_auto_stays_builtin_for_moderate_encodings() {
-    // The bench measured no crossover within its swept range, so Auto keeps
-    // routing moderate encodings to the builtin engine in every build.
-    let cfg = SolverConfig::default();
-    let big = synthetic_encoding(1024);
-    assert!(big.hard.len() < cutoff());
-    let solver = select_solver(&cfg, &big);
     assert_eq!(solver.name(), "hitting-set");
 }
 

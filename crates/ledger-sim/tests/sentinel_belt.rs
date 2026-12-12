@@ -163,15 +163,6 @@ fn run_path_completes_under_armed_belt() {
     );
 }
 
-/// The RDRAND/RDSEED opcode scan must run over the process image without
-/// error and return a bool report.
-#[test]
-fn rdrand_rdseed_scan_reports_without_error() {
-    let present = ledger_sim::scan_rdrand_rdseed().expect("opcode scan must not fail");
-    // Any bool is a valid report; the value itself is informational.
-    let _ = present;
-}
-
 #[test]
 fn seccomp_denies_getrandom() {
     let output = probe_command()

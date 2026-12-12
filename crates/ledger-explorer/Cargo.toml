@@ -3,7 +3,7 @@ name = "ledger-explorer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "AGPL-3.0-or-later"
+license.workspace = true
 description = "Backward search engine, LDFI solver, 4-stage minimizer, and oracles"
 
 [dependencies]

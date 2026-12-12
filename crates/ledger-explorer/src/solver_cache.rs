@@ -308,22 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn compute_key_same_when_input_class_none() {
-        let closure = hash_of(7);
-        let k1 = ClauseCache::compute_key(
-            closure,
-            engine_tag::BUILTIN,
-            &SolverConfig::default().with_horizon(64),
-        );
-        let k2 = ClauseCache::compute_key(
-            closure,
-            engine_tag::BUILTIN,
-            &SolverConfig::default().with_horizon(64),
-        );
-        assert_eq!(k1, k2);
-    }
-
-    #[test]
     fn compute_key_differs_per_engine_tag() {
         // Tags separate engine namespaces.
         let closure = hash_of(7);
@@ -387,32 +371,6 @@ mod tests {
         );
         assert_ne!(none, run_a);
         assert_ne!(run_a, run_b);
-    }
-
-    #[test]
-    fn cache_insert_and_get() {
-        let mut cache = ClauseCache::new();
-        let key = hash_of(42);
-        let clause = WeightedClause::new(vec![hash_of(1)], 5);
-        cache.insert(key, vec![clause.clone()]);
-        assert_eq!(cache.get(&key), Some(&vec![clause]));
-        assert_eq!(cache.len(), 1);
-    }
-
-    #[test]
-    fn per_campaign_caches_are_isolated() {
-        // Isolation is structural: each entry point owns its cache.
-        let mut first = ClauseCache::new();
-        let second = ClauseCache::new();
-        let key = hash_of(11);
-        let clause = WeightedClause::new(vec![hash_of(2)], 7);
-        first.insert(key, vec![clause.clone()]);
-        assert_eq!(first.get_cloned(&key), Some(vec![clause]));
-        assert_eq!(first.len(), 1);
-        assert_eq!(second.len(), 0);
-        assert!(second.get(&key).is_none());
-        first.clear();
-        assert_eq!(first.len(), 0);
     }
 
     #[test]

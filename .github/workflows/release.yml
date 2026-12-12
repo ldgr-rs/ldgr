@@ -42,7 +42,7 @@ jobs:
         run: cargo nextest run --workspace --all-features --profile ci --release
       - name: Run doctests in release mode
         run: cargo test --workspace --doc --release
-      - name: Enforce the AGPL/Apache/MIT crate licensing split
+      - name: Verify BSD-3-Clause workspace licensing
         run: cargo run -p xtask -- licenses
 
   publish:
@@ -61,10 +61,8 @@ jobs:
       - name: Dry-run publish in workspace dependency order
         run: |
           # Order follows the verified workspace dep edges:
-          # faultspec and ldgr-rt need sim; explorer needs faultspec;
-          # worker needs explorer; cli needs adapters + explorer.
+          # explorer needs sim and faultspec; cli needs adapters, faultspec, and explorer.
           for crate in ledger-format ledger-journal ledger-sim ledger-faultspec \
-                       ldgr-rt ledger-explorer ledger-adapters ledger-flow \
-                       ledger-lint ledger-worker ledger-cli; do
+                       ledger-explorer ledger-adapters ledger-lint ledger-cli; do
             cargo publish --dry-run --allow-dirty -p "$crate"
           done

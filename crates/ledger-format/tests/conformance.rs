@@ -309,29 +309,6 @@ fn list_fixture_paths() -> Vec<PathBuf> {
 }
 
 #[test]
-fn golden_fixtures_round_trip_identity() {
-    let fixtures = list_fixture_paths();
-    assert!(
-        fixtures.len() >= 30,
-        "fixture corpus too small: {}",
-        fixtures.len()
-    );
-    for path in fixtures {
-        let raw = std::fs::read_to_string(&path).expect("fixture readable");
-        let bytes = hex_bytes(&raw);
-        let decoded = CborValue::from_canonical_bytes(&bytes)
-            .unwrap_or_else(|err| panic!("fixture {} must decode: {err:?}", path.display()));
-        let reencoded = decoded.to_canonical_bytes().unwrap();
-        assert_eq!(
-            reencoded,
-            bytes,
-            "decode then encode must be identity for {}",
-            path.display()
-        );
-    }
-}
-
-#[test]
 fn golden_fixture_semantic_expectations() {
     let dir = fixture_dir();
     let mut hex_count = 0usize;

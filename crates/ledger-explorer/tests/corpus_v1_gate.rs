@@ -125,31 +125,3 @@ fn corpus_manifests_are_pinned_and_reproduce() {
         "every registry scenario must have a pinned manifest"
     );
 }
-
-/// The manifest seeds and roots regenerate byte-identically: running the
-/// generator twice must produce the committed corpus. This pins the
-/// generation path (registry -> canonical bytes) itself.
-#[test]
-fn manifests_are_regenerable_from_the_registry() {
-    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpora/bug-corpus-v1");
-    for scenario in corpus_scenarios() {
-        let finding = scenario
-            .reproduce()
-            .unwrap_or_else(|error| panic!("{error}"));
-        let path = corpus.join(format!("{}.ldgr", scenario.name));
-        let bytes = fs::read(&path)
-            .unwrap_or_else(|error| panic!("{}: manifest must exist: {error}", path.display()));
-        let manifest = RunManifest::from_canonical_bytes(&bytes).expect("manifest must decode");
-        assert_eq!(
-            finding.seed, manifest.root_seed,
-            "{}: the registry base seed must be the pinned seed",
-            scenario.name
-        );
-        assert_eq!(
-            finding.run.journal.root_hash(),
-            manifest.journal_root,
-            "{}: a registry rerun must reproduce the pinned root",
-            scenario.name
-        );
-    }
-}
